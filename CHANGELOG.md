@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Data checks: on a dataset's Overview, authors declare rules its rows must meet: a column *is never empty*, *is unique*, *is within a range* (numbers or dates), *is one of* a list of values, or the dataset *has at least N rows*. Checks run on every new version (upload, link or database refresh), when they are saved, and on **Run now**, and the dataset shows each one's result with the number of failing rows and examples. A check can **warn** (the data loads and the failure is shown) or **block**: a new version that breaks a blocking check is refused with the reason, so charts and dashboards keep showing the last good data, and a scheduled refresh records the failure like any other. Results are kept on each version and loads are audited with them. Adds migration `0006`.
+
 ## 1.12.0 — 2026-11-30
 
 - Text tiles on dashboards: **Add text** places a heading or a note between the charts, for the commentary a report needs (*Revenue fell 7% after the price change*). Write in a small Markdown subset: `#` headings, **bold**, *italic*, `code`, bulleted and numbered lists, and links to `https://` and `mailto:` addresses. Text tiles appear in the app, on share and embed pages, in print, and on the *About* sheet of Excel exports. No HTML is ever passed through: the app builds the note from elements and share pages escape everything, so a note cannot carry markup or script.

@@ -7,6 +7,7 @@ import { Confirm, DataTable, ErrorBox, Modal, PageLoading, StatusBadge, TypeDot,
 import Dropzone from "../components/Dropzone";
 import { LinkForm, SourceLinkCard, refreshMessage } from "../components/SourceLink";
 import { CalculationsCard } from "../components/Calculations";
+import { ChecksCard } from "../components/Checks";
 
 type Tab = "overview" | "data" | "quarantine" | "versions" | "settings";
 
@@ -134,6 +135,7 @@ export default function DatasetDetail() {
               </tbody>
             </table>
           </div>
+          <ChecksCard datasetId={id} checks={ds.checks ?? []} run={v.profile.checks} columns={v.columns} editable={author} canRun={can.explore(role)} onChange={() => void reload()} />
           <CalculationsCard datasetId={id} calculations={ds.calculations ?? []} columns={v.columns} editable={author} onChange={() => void reload()} />
           <div className="card">
             <div className="card-head"><h2>Charts on this dataset</h2></div>

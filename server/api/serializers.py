@@ -123,6 +123,7 @@ def dataset_out(d: Dataset, version: DatasetVersion | None = None) -> dict[str, 
         "owner_id": d.owner_id,
         "current_version_id": d.current_version_id,
         "calculations": list(d.calculations or []),
+        "checks": list(d.checks or []),
         "created_at": d.created_at,
         "updated_at": d.updated_at,
     }
