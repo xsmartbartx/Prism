@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.12.0 — 2026-11-30
 
 - Text tiles on dashboards: **Add text** places a heading or a note between the charts, for the commentary a report needs (*Revenue fell 7% after the price change*). Write in a small Markdown subset: `#` headings, **bold**, *italic*, `code`, bulleted and numbered lists, and links to `https://` and `mailto:` addresses. Text tiles appear in the app, on share and embed pages, in print, and on the *About* sheet of Excel exports. No HTML is ever passed through: the app builds the note from elements and share pages escape everything, so a note cannot carry markup or script.
 
