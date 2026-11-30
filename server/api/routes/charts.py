@@ -9,6 +9,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from presentation.export import to_csv, to_xlsx
+from presentation.render.notes import MAX_NOTE_CHARS
 from server.api.deps import actor, services
 from server.api.routes.datasets import attachment
 from server.api.serializers import chart_out, dashboard_out, share_out
@@ -45,7 +46,9 @@ class PreviewIn(BaseModel):
 
 
 class Tile(BaseModel):
-    chart_id: str
+    chart_id: str | None = None
+    # A text tile: notes and headings in a small Markdown subset (no chart_id).
+    text: str | None = Field(default=None, max_length=MAX_NOTE_CHARS)
     x: int = 0
     y: int = 0
     w: int = 6
@@ -280,6 +283,8 @@ def get_dashboard(
         out = dashboard_out(d)
         charts = {}
         for tile in d.layout:
+            if not tile.get("chart_id"):
+                continue  # a text tile
             c = svc.artifacts.get_chart(s, a, tile["chart_id"])
             charts[c.id] = chart_out(c)
         out["charts"] = charts
@@ -390,9 +395,13 @@ def export_dashboard(
         cross, source = parse_cross_filter(items)
         sheets: list[tuple[str, list[str], list[dict[str, Any]]]] = []
         notes: list[tuple[str, str]] = []
+        texts: list[str] = []
         seen: set[str] = set()
         for tile in sorted(d.layout, key=lambda t: (t.get("y", 0), t.get("x", 0))):
             chart_id = tile.get("chart_id")
+            if not chart_id and tile.get("text"):
+                texts.append(str(tile["text"]))
+                continue
             if not chart_id or chart_id in seen:
                 continue
             seen.add(chart_id)
@@ -410,6 +419,7 @@ def export_dashboard(
         for sel in [*selections, *([cross] if cross is not None else [])]:
             summary.append((f"Filter: {sel.label}", _selection_text(sel)))
         summary += notes
+        summary += [(f"Note {i}" if len(texts) > 1 else "Note", t) for i, t in enumerate(texts, 1)]
         audit.record(
             s,
             a,

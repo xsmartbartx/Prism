@@ -18,6 +18,7 @@ from fastapi.responses import HTMLResponse, Response
 from sqlalchemy.orm import Session
 
 from core.errors import PrismError
+from presentation.render.notes import render_note_html
 from server.api.deps import services
 from server.container import Services
 from server.db.models import Chart, Dashboard, Share, Workspace
@@ -46,6 +47,9 @@ main{max-width:1200px;margin:0 auto;padding:24px 16px}h1{font-size:22px;margin:0
 .tile{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px;
 overflow:hidden;min-width:0}.tile h2{font-size:14px;margin:0 0 8px}
 .tile svg{width:100%;height:auto;display:block}
+.text-tile{font-size:14px;line-height:1.5}.text-tile h2{font-size:17px}.text-tile h3,
+.text-tile h4{font-size:14px}.text-tile p,.text-tile ul,.text-tile ol{margin:0 0 8px}
+.text-tile h2,.text-tile h3,.text-tile h4{margin:0 0 6px}.text-tile a{color:inherit}
 .single{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px}
 .single svg{width:100%;height:auto;display:block}
 footer{color:var(--muted);font-size:12px;margin-top:20px;text-align:center}
@@ -200,6 +204,14 @@ def _build(
     selections = parse_selections(dash.filters or [], params or [])
     tiles = []
     for t in sorted(dash.layout, key=lambda t: (t.get("y", 0), t.get("x", 0))):
+        if not t.get("chart_id"):
+            if t.get("text"):
+                x, w = int(t.get("x", 0)), int(t.get("w", 6))
+                tiles.append(
+                    f'<section class="tile text-tile" style="grid-column:{x + 1}/span {w}">'
+                    f"{render_note_html(str(t['text']))}</section>"
+                )
+            continue
         chart = s.get(Chart, t["chart_id"])
         if chart is None or chart.workspace_id != share.workspace_id:
             continue

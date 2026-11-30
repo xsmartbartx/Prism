@@ -132,6 +132,19 @@ A pivot lays one value out as a grid: pick a field for **Rows**, optionally one 
 
 **Dashboards → New dashboard**, then **Add chart**. In edit mode choose each tile's width and reorder tiles. **Save** when done.
 
+### Text tiles
+
+**Add text** (in edit mode) adds a heading or a note between the charts, such as a summary of the month or what to look at first. Notes use a small Markdown subset:
+
+| Write | Shows |
+|---|---|
+| `# Title`, `## Section`, `### Sub-section` | headings |
+| `**bold**`, `*italic*` or `_italic_`, `` `code` `` | emphasis and code |
+| lines starting with `- ` or `1. ` | bulleted or numbered lists |
+| `[text](https://…)` or `[text](mailto:…)` | a link (other kinds of link show the text only) |
+
+A blank line starts a new paragraph. Anything else, including HTML, appears as typed. A note holds up to 4,000 characters, and an empty one cannot be saved. Text tiles are shown on share and embed links and in print, and the Excel export lists them on its *About* sheet.
+
 ### Dashboard filters
 
 In edit mode, **Filters → Add a filter** lets viewers narrow the whole dashboard at once (up to six filters):

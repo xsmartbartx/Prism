@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowDown, ArrowUp, Check, FileSpreadsheet, Pencil, Plus, Printer, Share2, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, FileSpreadsheet, Pencil, Plus, Printer, Share2, Trash2, Type, X } from "lucide-react";
 import { can, del, download, get, getText, put, type Chart, type Dashboard, type DashboardFilter, type Tile, type TileRender } from "../api";
 import { effectiveTheme, useApp, useLoad } from "../app-state";
 import { CrossFilterChip, FilterBar, FilterEditor, filterQuery, pickedParams, readCross, withoutCross } from "../components/DashboardFilters";
+import { Note } from "../components/Note";
 import ShareDialog from "../components/ShareDialog";
 import { ChartSvg, Confirm, Empty, ErrorBox, Modal, PageLoading } from "../components/ui";
 
@@ -12,6 +13,9 @@ import { ChartSvg, Confirm, Empty, ErrorBox, Modal, PageLoading } from "../compo
  * a tile just added in the editor (not saved yet) renders on its own.
  */
 interface Pick { field: string; grain: string | null; value: string; additive: boolean }
+
+/** The charts on a layout (text tiles have none). */
+const chartIdsOf = (layout: Tile[]): string[] => layout.flatMap((t) => (t.chart_id ? [t.chart_id] : []));
 
 /** Up to this many marks become keyboard stops; a denser chart is left to the dashboard filters. */
 const MAX_FOCUSABLE_MARKS = 60;
@@ -184,6 +188,7 @@ export default function DashboardView() {
           {edit ? (
             <>
               <button className="btn" onClick={() => setAdding(true)}><Plus size={16} /> Add chart</button>
+              <button className="btn" onClick={() => setLayout((l) => [...l, { text: "", x: 0, y: 0, w: 12, h: 2 }])} title="A heading or a note between the charts"><Type size={16} /> Add text</button>
               <button className="btn" onClick={() => { setEdit(false); setParams({}); void reload(); }}><X size={16} /> Cancel</button>
               <button className="btn btn-primary" onClick={save}><Check size={16} /> Save</button>
             </>
@@ -203,7 +208,7 @@ export default function DashboardView() {
 
       {edit ? (
         <div style={{ marginBottom: 16 }}>
-          <FilterEditor chartIds={layout.map((x) => x.chart_id)} filters={filters} onChange={setFilters} />
+          <FilterEditor chartIds={chartIdsOf(layout)} filters={filters} onChange={setFilters} />
         </div>
       ) : (
         layout.length > 0 && (data.filters.length > 0 || cross) && (
@@ -223,12 +228,9 @@ export default function DashboardView() {
       ) : (
         <div className="dash-grid">
           {layout.map((tile, i) => {
-            const c = charts[tile.chart_id];
-            return (
-              <div key={tile.chart_id + i} className="card dash-tile" style={{ gridColumn: `span ${tile.w}` }}>
-                <div className="card-head">
-                  <h3 className="truncate">{c ? <Link to={`/charts/${c.id}`} style={{ color: "inherit" }}>{c.name}</Link> : "Chart"}</h3>
-                  {edit && (
+            const chartId = tile.chart_id;
+            const c = chartId ? charts[chartId] : undefined;
+            const controls = edit && (
                     <div className="row" style={{ flexWrap: "nowrap", gap: 4 }}>
                       <select className="input input-sm" style={{ width: 90 }} value={tile.w} onChange={(e) => setLayout(layout.map((x, j) => (j === i ? { ...x, w: Number(e.target.value) } : x)))} aria-label="Width">
                         {[3, 4, 6, 8, 12].map((w) => <option key={w} value={w}>{w === 12 ? "Full" : `${w}/12`}</option>)}
@@ -237,14 +239,38 @@ export default function DashboardView() {
                       <button className="btn btn-ghost btn-icon btn-sm" aria-label="Move down" onClick={() => move(i, 1)}><ArrowDown size={14} /></button>
                       <button className="btn btn-ghost btn-icon btn-sm" aria-label="Remove" onClick={() => setLayout(layout.filter((_, j) => j !== i))}><X size={14} /></button>
                     </div>
+            );
+            if (!chartId) {
+              return (
+                <div key={`text${i}`} className="card dash-tile text-tile" style={{ gridColumn: `span ${tile.w}` }}>
+                  {edit ? (
+                    <>
+                      <div className="card-head"><h3 className="muted">Text</h3>{controls}</div>
+                      <div className="tile-body stack" style={{ gap: 8 }}>
+                        <textarea className="input" rows={5} maxLength={4000} value={tile.text ?? ""} aria-label="Text tile" autoFocus={!tile.text}
+                          placeholder={"## October in short\nRevenue **fell 7%** after the price change.\n- EU flat\n- US down"}
+                          onChange={(e) => setLayout(layout.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} />
+                        <span className="muted small"># heading · **bold** · *italic* · - list · 1. list · [link](https://…)</span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="tile-body"><Note text={tile.text ?? ""} /></div>
                   )}
                 </div>
+              );
+            }
+            return (
+              <div key={chartId + i} className="card dash-tile" style={{ gridColumn: `span ${tile.w}` }}>
+                <div className="card-head">
+                  <h3 className="truncate">{c ? <Link to={`/charts/${c.id}`} style={{ color: "inherit" }}>{c.name}</Link> : "Chart"}</h3>
+                  {controls}
+                </div>
                 <div className="tile-body">
-                  <TileChart dashboardId={data.id} id={tile.chart_id} theme={t}
-                    query={tileQuery(tile.chart_id)}
-                    live={!edit && data.layout.some((x) => x.chart_id === tile.chart_id)}
-                    highlight={cross?.source === tile.chart_id ? cross.values : undefined}
-                    onPick={edit ? undefined : (pick) => setParams(pickedParams(params, { chartId: tile.chart_id, ...pick }))} />
+                  <TileChart dashboardId={data.id} id={chartId} theme={t}
+                    query={tileQuery(chartId)}
+                    live={!edit && data.layout.some((x) => x.chart_id === chartId)}
+                    highlight={cross?.source === chartId ? cross.values : undefined}
+                    onPick={edit ? undefined : (pick) => setParams(pickedParams(params, { chartId, ...pick }))} />
                 </div>
               </div>
             );
@@ -254,7 +280,7 @@ export default function DashboardView() {
 
       {adding && (
         <AddChart
-          existing={layout.map((x) => x.chart_id)}
+          existing={chartIdsOf(layout)}
           onClose={() => setAdding(false)}
           onAdd={(c) => {
             setCharts((m) => ({ ...m, [c.id]: c }));
