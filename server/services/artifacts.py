@@ -16,6 +16,7 @@ from core.clock import utcnow
 from data.load.store import DatasetStore
 from data.query import QuerySpec
 from data.query.spec import AggFunction, AggregationSpec, FilterSpec, SortSpec
+from presentation.render.notes import MAX_NOTE_CHARS
 from presentation.render.svg_renderer import SvgRenderer
 from presentation.spec.view_spec import EncodingChannel, MarkType, ViewSpec, validate_view
 from server.db.models import (
@@ -385,17 +386,23 @@ class ArtifactService:
             raise BadRequest(f"A dashboard holds at most {MAX_DASHBOARD_TILES} tiles")
         clean = []
         for tile in layout:
-            cid = str(tile.get("chart_id", ""))
+            place = {
+                "x": max(0, min(int(tile.get("x", 0)), 11)),
+                "y": max(0, min(int(tile.get("y", 0)), 1000)),
+                "w": max(1, min(int(tile.get("w", 6)), 12)),
+                "h": max(1, min(int(tile.get("h", 4)), 20)),
+            }
+            if not tile.get("chart_id") and tile.get("text") is not None:
+                note = str(tile["text"]).strip()
+                if not note:
+                    raise BadRequest("A text tile needs some text")
+                if len(note) > MAX_NOTE_CHARS:
+                    raise BadRequest(f"A text tile holds at most {MAX_NOTE_CHARS} characters")
+                clean.append({"text": note, **place})
+                continue
+            cid = str(tile.get("chart_id") or "")
             self.get_chart(s, actor, cid)
-            clean.append(
-                {
-                    "chart_id": cid,
-                    "x": max(0, min(int(tile.get("x", 0)), 11)),
-                    "y": max(0, min(int(tile.get("y", 0)), 1000)),
-                    "w": max(1, min(int(tile.get("w", 6)), 12)),
-                    "h": max(1, min(int(tile.get("h", 4)), 20)),
-                }
-            )
+            clean.append({"chart_id": cid, **place})
         return clean
 
     def save_dashboard(

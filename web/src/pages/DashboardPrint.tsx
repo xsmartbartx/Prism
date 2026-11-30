@@ -4,6 +4,7 @@ import { Printer } from "lucide-react";
 import { get, type Dashboard, type TileRender } from "../api";
 import { useLoad } from "../app-state";
 import { FILTER_PARAM, dateMode, presetLabel, readCross, withoutCross } from "../components/DashboardFilters";
+import { Note } from "../components/Note";
 import { ChartSvg, ErrorBox, PageLoading } from "../components/ui";
 
 const PAGE_WIDTH = 1000; // CSS px across the printable area; tiles are sized from it
@@ -68,10 +69,11 @@ export default function DashboardPrint() {
   };
 
   const tiles = data ? [...data.layout].sort((a, b) => a.y - b.y || a.x - b.x) : [];
+  const chartCount = tiles.filter((t) => t.chart_id).length;
   // "?preview" shows the page without opening the print dialog.
   const autoPrint = !params.has("preview");
   useEffect(() => {
-    if (!autoPrint || !data || printed || done < tiles.length) return;
+    if (!autoPrint || !data || printed || done < chartCount) return;
     document.title = data.name;
     // Let the charts paint before the dialog opens. "printed" is set inside the timer: setting it
     // here would re-run this effect, whose cleanup would cancel the timer before it fired.
@@ -80,7 +82,7 @@ export default function DashboardPrint() {
       window.print();
     }, 300);
     return () => clearTimeout(t);
-  }, [autoPrint, data, done, tiles.length, printed]);
+  }, [autoPrint, data, done, chartCount, printed]);
 
   if (error) return <ErrorBox error={error} />;
   if (!data) return <PageLoading />;
@@ -88,8 +90,8 @@ export default function DashboardPrint() {
   return (
     <div className="print-page" style={{ maxWidth: PAGE_WIDTH }}>
       <div className="print-toolbar no-print">
-        <span className="muted small">{done < tiles.length ? `Preparing ${done}/${tiles.length} charts…` : "Ready"}</span>
-        <button type="button" className="btn btn-primary btn-sm" onClick={() => window.print()} disabled={done < tiles.length}><Printer size={14} /> Print or save as PDF</button>
+        <span className="muted small">{done < chartCount ? `Preparing ${done}/${chartCount} charts…` : "Ready"}</span>
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => window.print()} disabled={done < chartCount}><Printer size={14} /> Print or save as PDF</button>
       </div>
       <header className="print-head">
         <h1>{data.name}</h1>
@@ -98,13 +100,17 @@ export default function DashboardPrint() {
         {summary.length > 0 && <ul className="print-filters">{summary.map((s) => <li key={s}>{s}</li>)}</ul>}
       </header>
       <div className="print-grid">
-        {tiles.map((t) => {
-          const chart = data.charts?.[t.chart_id];
+        {tiles.map((t, i) => {
+          const chartId = t.chart_id;
+          if (!chartId) {
+            return <section key={`text${i}`} className="print-tile print-text" style={{ gridColumn: `span ${t.w}` }}><Note text={t.text ?? ""} /></section>;
+          }
+          const chart = data.charts?.[chartId];
           return (
-            <section key={t.chart_id} className="print-tile" style={{ gridColumn: `span ${t.w}` }}>
+            <section key={chartId} className="print-tile" style={{ gridColumn: `span ${t.w}` }}>
               <h2>{chart?.name ?? "Chart"}</h2>
-              <PrintTile dashboardId={data.id} chartId={t.chart_id} width={Math.max(200, Math.round((t.w / 12) * PAGE_WIDTH) - 24)}
-                query={query(t.chart_id)} onDone={() => setDone((n) => n + 1)} />
+              <PrintTile dashboardId={data.id} chartId={chartId} width={Math.max(200, Math.round((t.w / 12) * PAGE_WIDTH) - 24)}
+                query={query(chartId)} onDone={() => setDone((n) => n + 1)} />
             </section>
           );
         })}

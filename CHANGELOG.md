@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Text tiles on dashboards: **Add text** places a heading or a note between the charts, for the commentary a report needs (*Revenue fell 7% after the price change*). Write in a small Markdown subset: `#` headings, **bold**, *italic*, `code`, bulleted and numbered lists, and links to `https://` and `mailto:` addresses. Text tiles appear in the app, on share and embed pages, in print, and on the *About* sheet of Excel exports. No HTML is ever passed through: the app builds the note from elements and share pages escape everything, so a note cannot carry markup or script.
+
 ## 1.11.0 — 2026-11-28
 
 - Relative date ranges on dashboards: a date-range filter offers *Last 7, 30 or 90 days*, *This* or *Last month*, *quarter* or *year*, *Last 12 full months*, *All time* or a *Custom range*. Periods are worked out from today each time the dashboard is opened, so a link to *Last month* always shows last month. Authors can give a date filter a default period (**Opens on: last month**), which applies in the app, on share pages, in print and in Excel exports until a viewer picks something else; **Reset** returns to it. Exports name the period and its dates.

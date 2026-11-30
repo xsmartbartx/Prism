@@ -164,7 +164,8 @@ export interface ViewSpec {
   number_format?: string; currency?: string; time_grain?: string | null; width?: number; height?: number; theme?: string; locale?: string;
 }
 export interface Chart { id: string; dataset_id: string; name: string; description: string; query: QuerySpec; view: ViewSpec; owner_id: string; updated_at: string; created_at: string }
-export interface Tile { chart_id: string; x: number; y: number; w: number; h: number }
+/** A dashboard tile: a saved chart, or (no chart_id) a text note in a small Markdown subset. */
+export interface Tile { chart_id?: string; text?: string; x: number; y: number; w: number; h: number }
 export interface DashboardFilter { field: string; kind: "values" | "date_range"; label: string; default?: string | null }
 export interface Dashboard { id: string; name: string; description: string; layout: Tile[]; filters: DashboardFilter[]; updated_at: string; charts?: Record<string, Chart> }
 export interface FilterField { field: string; types: PrismType[]; charts: number; kinds: DashboardFilter["kind"][] }

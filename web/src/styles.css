@@ -306,6 +306,16 @@ button.chip:hover { border-color: var(--accent); }
 .dash-tile { min-width: 0; display: flex; flex-direction: column; }
 .dash-tile .card-head { padding: 10px 14px; }
 .dash-tile .tile-body { padding: 10px; flex: 1; }
+.note-tile { font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.note-tile > :first-child { margin-top: 0; }
+.note-tile > :last-child { margin-bottom: 0; }
+.note-tile h2 { font-size: 18px; margin: 0 0 6px; }
+.note-tile h3, .note-tile h4 { font-size: 15px; margin: 10px 0 4px; }
+.note-tile p, .note-tile ul, .note-tile ol { margin: 0 0 8px; }
+.note-tile ul, .note-tile ol { padding-left: 20px; }
+.note-tile code { font-size: 12.5px; padding: 1px 4px; border-radius: 4px; background: var(--surface-3); font-family: var(--mono); }
+.text-tile .tile-body { padding: 14px 16px; }
+.print-text { border-style: dashed; }
 .tile-note { margin: 0 0 6px; font-size: 12px; color: var(--text-3); }
 
 /* ---------- Dashboard filters ---------- */
