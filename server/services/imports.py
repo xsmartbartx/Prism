@@ -48,6 +48,7 @@ from server.db.models import (
 from server.errors import BadRequest, NotFound
 from server.schemas import CommitImport
 from server.services import audit
+from server.services.checks import check_new_version
 from server.services.context import Actor
 
 ALLOWED_EXTENSIONS = {
@@ -495,6 +496,10 @@ class ImportService:
                 details={"dataset_id": dataset.id, "hash": bhash},
             )
 
+        # Data checks run before anything is stored: a blocking failure refuses the version.
+        columns = [c.to_dict() for c in binding.columns]
+        checked = check_new_version(dataset, result.table, {c["name"]: c["type"] for c in columns})
+
         try:
             stored = self.store.write(result.table, dataset.workspace_id, dataset.id, version_no)
             qstored = (
@@ -522,8 +527,8 @@ class ImportService:
             row_count=result.row_count,
             quarantine_count=result.quarantine_count,
             content_hash=stored.content_hash,
-            columns=[c.to_dict() for c in binding.columns],
-            profile=profile_table(result.table),
+            columns=columns,
+            profile={**profile_table(result.table), **({"checks": checked} if checked else {})},
             source_sha256=source_sha256,
             created_by=actor.user_id,
         )
@@ -544,6 +549,12 @@ class ImportService:
             details["quarantine_reasons"] = result.reasons
         if result.drift:
             details["drift"] = result.drift
+        if checked:
+            outcomes = checked["results"]
+            details["checks"] = {
+                "run": len(outcomes),
+                "failed": [r["check"] for r in outcomes if not r["passed"]],
+            }
         audit.record(
             s,
             actor,

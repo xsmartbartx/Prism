@@ -64,6 +64,22 @@ A dataset imported from a link shows a **Source link** panel on its **Overview**
 
 Only authors, stewards and admins see a dataset's link, because a link can contain an access token.
 
+## Data checks
+
+On a dataset's **Overview**, **Data checks → Add check** declares a rule its rows must meet:
+
+| Rule | Passes when |
+|---|---|
+| *column* is never empty | every row has a value (for text, not just spaces) |
+| *column* is unique | no value appears twice (empty values are not counted) |
+| *column* is within a range | every value is at least the minimum and/or at most the maximum (numbers or dates) |
+| *column* is one of a list | every value is in the list (compared as text; empty values are not judged) |
+| the dataset has at least N rows | there are at least N rows |
+
+Checks run whenever a new version loads (an upload, a link or database refresh, by hand or on a schedule), when you save them, and when you click **Run now**. The card shows each check's result for the current data, with the number of failing rows and a few examples.
+
+Each check either **warns** or **blocks**. A warning loads the data and shows the failure. A blocking check refuses a new version that breaks it, with the reason (*Refused by data checks: Order ID is unique (2 rows, e.g. A-1)*). Charts and dashboards then keep showing the last good version, and a scheduled refresh records the failure as it does any other. Loads are audited with the checks' outcome.
+
 ## Calculated fields
 
 On a dataset's **Overview**, **Calculated fields → Add field** creates a column computed from the others, for example a profit, a margin, a size band or the order year. Give it a name and a formula; Prism checks the formula as you type and shows the result for the first rows. Charts, dashboard filters and click-to-filter then use it like any column, and every new version of the dataset recalculates it.

@@ -115,16 +115,21 @@ export interface Me { user: User; workspace: Workspace; workspaces: Workspace[];
 
 export interface ColumnContract { name: string; type: PrismType; role: string; locale: string; nullable: boolean; description?: string | null; source_name?: string | null; aggregate?: boolean }
 export interface ColumnStats { type: string; nulls: number; null_ratio: number; distinct?: number; min?: number | string; max?: number | string; mean?: number; sum?: number; top?: { value: unknown; count: number }[]; true?: number }
-export interface Version { id: string; version: number; row_count: number; quarantine_count: number; content_hash: string; source_sha256?: string; created_at: string; columns: ColumnContract[]; profile: { row_count: number; columns: Record<string, ColumnStats> } }
+export interface Version { id: string; version: number; row_count: number; quarantine_count: number; content_hash: string; source_sha256?: string; created_at: string; columns: ColumnContract[]; profile: { row_count: number; columns: Record<string, ColumnStats>; checks?: CheckRun } }
 export interface Dataset {
   id: string; name: string; description: string; tags: string[]; status: "draft" | "certified" | "deprecated";
   current_version_id: string | null; created_at: string; updated_at: string;
   row_count?: number; column_count?: number; quarantine_count?: number; version?: number;
   current_version?: Version; versions?: Omit<Version, "profile" | "columns">[];
   calculations?: Calculation[];
+  checks?: DataCheck[];
 }
 
 /** A calculated field: a formula over the dataset's columns (and earlier fields). */
+/** A rule a dataset's rows must meet (data/quality/checks.py); "block" refuses a failing refresh. */
+export interface DataCheck { kind: "not_empty" | "unique" | "between" | "one_of" | "min_rows"; column?: string; min?: number | string | null; max?: number | string | null; values?: string[]; severity: "warn" | "block" }
+export interface CheckResult { check: string; severity: "warn" | "block"; passed: boolean; failing: number; sample: string[]; note?: string }
+export interface CheckRun { ran_at: string; results: CheckResult[] }
 export interface Calculation { name: string; expression: string; type: PrismType; aggregate?: boolean }
 
 /** Every field a chart can use: the dataset's columns, then its calculated fields. */

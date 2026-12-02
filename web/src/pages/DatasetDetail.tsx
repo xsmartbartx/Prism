@@ -7,6 +7,7 @@ import { Confirm, DataTable, ErrorBox, Modal, PageLoading, StatusBadge, TypeDot,
 import Dropzone from "../components/Dropzone";
 import { LinkForm, SourceLinkCard, refreshMessage } from "../components/SourceLink";
 import { CalculationsCard } from "../components/Calculations";
+import { ChecksCard } from "../components/Checks";
 
 type Tab = "overview" | "data" | "quarantine" | "versions" | "settings";
 
@@ -14,7 +15,7 @@ export default function DatasetDetail() {
   const { id = "" } = useParams();
   const nav = useNavigate();
   const { me, toast } = useApp();
-  const { data: ds, error, reload } = useLoad<Dataset>(`/api/v1/datasets/${id}`);
+  const { data: ds, error, reload, loadedPath } = useLoad<Dataset>(`/api/v1/datasets/${id}`);
   const [tab, setTab] = useState<Tab>("overview");
   const [refreshing, setRefreshing] = useState(false);
   const [showRefresh, setShowRefresh] = useState(false);
@@ -28,7 +29,8 @@ export default function DatasetDetail() {
   const link = linkRes.loadedPath === linkPath ? linkRes.data?.link ?? null : null;
 
   if (error) return <ErrorBox error={error} onRetry={reload} />;
-  if (!ds) return <PageLoading />;
+  // Keep the previous dataset out of view (and its rules away from this one) until it loads.
+  if (!ds || loadedPath !== `/api/v1/datasets/${id}`) return <PageLoading />;
   const v = ds.current_version;
   const role = me?.role;
 
@@ -134,6 +136,7 @@ export default function DatasetDetail() {
               </tbody>
             </table>
           </div>
+          <ChecksCard datasetId={id} checks={ds.checks ?? []} run={v.profile.checks} columns={v.columns} editable={author} canRun={can.explore(role)} onChange={() => void reload()} />
           <CalculationsCard datasetId={id} calculations={ds.calculations ?? []} columns={v.columns} editable={author} onChange={() => void reload()} />
           <div className="card">
             <div className="card-head"><h2>Charts on this dataset</h2></div>

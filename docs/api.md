@@ -77,6 +77,8 @@ curl -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
      "$PRISM/api/v1/datasets/$DATASET_ID/calculations/preview"
 ```
 
+Data checks: `PUT /api/v1/datasets/{id}/checks` with `{"checks": [{"kind": "not_empty"|"unique"|"between"|"one_of"|"min_rows", "column", "min", "max", "values", "severity": "warn"|"block"}]}` replaces them and runs them on the current version (authors); `POST /api/v1/datasets/{id}/checks/run` runs them again. Results are on the version under `profile.checks` (`{ran_at, results: [{check, severity, passed, failing, sample, note?}]}`); a load that breaks a blocking check answers 400 with the reasons.
+
 `GET /api/v1/datasets/{id}` lists them under `calculations` (`name`, `expression`, `type`, `aggregate`); queries, charts and dashboard filters refer to row fields by name like columns. An aggregate field (its formula uses `SUM`, `COUNT`, …) is a measure: use it as `{"column": "<field>", "function": "value"}`; it cannot be a dimension or a filter. Its preview returns its value over the whole dataset. An invalid formula answers 400 with the reason; removing a field a chart uses answers 409.
 
 ## Import from a PostgreSQL database

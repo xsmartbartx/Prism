@@ -205,6 +205,67 @@ async def refresh(
         }
 
 
+class CheckIn(BaseModel):
+    kind: str = Field(max_length=20)
+    column: str | None = Field(default=None, max_length=200)
+    min: float | str | None = None
+    max: float | str | None = None
+    values: list[str] = Field(default_factory=list, max_length=200)
+    severity: str = Field(default="warn", max_length=10)
+
+
+class ChecksIn(BaseModel):
+    checks: list[CheckIn] = Field(default_factory=list, max_length=50)
+
+
+@router.put("/{dataset_id}/checks")
+def put_checks(
+    dataset_id: str,
+    body: ChecksIn,
+    a: Actor = Depends(actor),
+    svc: Services = Depends(services),
+) -> dict[str, Any]:
+    """Replace the dataset's data checks and run them on its current version."""
+    from data.quality.checks import CheckError, clean_checks, describe
+    from server.services.checks import record_checks
+    from server.services.queries import version_types
+
+    a.require("author")
+    with svc.db.transaction() as s:
+        ds = svc.artifacts.get_dataset(s, a, dataset_id)
+        version = svc.queries.current_version(s, ds)
+        try:
+            rules = clean_checks([c.model_dump() for c in body.checks], version_types(version))
+        except CheckError as exc:
+            raise BadRequest(str(exc)) from exc
+        ds.checks = rules
+        results = record_checks(version, rules)
+        audit.record(
+            s,
+            a,
+            "dataset.checks",
+            target_type="dataset",
+            target_id=ds.id,
+            description=f"{ds.name} has {len(rules)} data check(s)",
+            details={"checks": [f"{describe(r)} ({r['severity']})" for r in rules]},
+        )
+        return {"checks": rules, "results": results}
+
+
+@router.post("/{dataset_id}/checks/run")
+def run_dataset_checks(
+    dataset_id: str, a: Actor = Depends(actor), svc: Services = Depends(services)
+) -> dict[str, Any]:
+    """Run the dataset's checks on its current version now."""
+    from server.services.checks import record_checks
+
+    a.require("explore")
+    with svc.db.transaction() as s:
+        ds = svc.artifacts.get_dataset(s, a, dataset_id)
+        version = svc.queries.current_version(s, ds)
+        return {"results": record_checks(version, list(ds.checks or []))}
+
+
 @router.put("/{dataset_id}/calculations")
 def put_calculations(
     dataset_id: str,
