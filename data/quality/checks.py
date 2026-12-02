@@ -17,6 +17,8 @@ and every value is bound as a parameter, so a rule cannot inject SQL.
 
 from __future__ import annotations
 
+import math
+import re
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -60,17 +62,26 @@ class Result:
         return out
 
 
-def _bound(value: Any, kind: str, column: str) -> float | str | None:
-    """A between-check bound: a number for number columns, an ISO date for date columns."""
+_WHOLE = re.compile(r"^\s*[-+]?\d+\s*$")
+
+
+def _bound(value: Any, kind: str, column: str) -> int | float | str | None:
+    """A between-check bound: a number for number columns (whole numbers kept exact), an ISO
+    date for date columns."""
     if value is None or value == "":
         return None
     if kind in NUMERIC:
         if isinstance(value, bool):
             raise CheckError(f"{column}: a bound must be a number")
+        if isinstance(value, int) or (isinstance(value, str) and _WHOLE.match(value)):
+            return int(value)
         try:
-            return float(value)
+            number = float(value)
         except (TypeError, ValueError) as exc:
             raise CheckError(f"{column}: '{value}' is not a number") from exc
+        if not math.isfinite(number):
+            raise CheckError(f"{column}: '{value}' is not a finite number")
+        return number
     try:
         return date.fromisoformat(str(value).strip()[:10]).isoformat()
     except ValueError as exc:
@@ -90,10 +101,15 @@ def clean_checks(raw: list[dict[str, Any]], column_types: dict[str, str]) -> lis
         if severity not in SEVERITIES:
             raise CheckError(f"Unknown severity '{severity}' (warn or block)")
         if kind == "min_rows":
-            try:
-                n = int(item.get("min"))  # type: ignore[arg-type]
-            except (TypeError, ValueError) as exc:
-                raise CheckError("A row-count check needs a whole number") from exc
+            raw_min = item.get("min")
+            whole = (
+                (isinstance(raw_min, int) and not isinstance(raw_min, bool))
+                or (isinstance(raw_min, float) and raw_min.is_integer())
+                or (isinstance(raw_min, str) and _WHOLE.match(raw_min))
+            )
+            if not whole:
+                raise CheckError("A row-count check needs a whole number")
+            n = int(raw_min)  # type: ignore[arg-type]
             if n < 1:
                 raise CheckError("A row-count check needs at least 1 row")
             out.append({"kind": kind, "min": n, "severity": severity})
@@ -113,6 +129,8 @@ def clean_checks(raw: list[dict[str, Any]], column_types: dict[str, str]) -> lis
                 raise CheckError(f"{column}: the minimum is above the maximum")
             entry.update(min=lo, max=hi)
         elif kind == "one_of":
+            if ctype == "float":
+                raise CheckError(f"{column} holds decimals; use a range instead of a list")
             values = [str(v).strip() for v in item.get("values") or [] if str(v).strip()]
             values = list(dict.fromkeys(values))
             if not values:
@@ -179,9 +197,25 @@ def run_checks(
         )
         con.register("t", data)
         rows = _one(con, "SELECT count(*) FROM t", [])
-        return [_run(con, c, column_types, rows) for c in checks]
+        return [_guarded(con, c, column_types, rows) for c in checks]
     finally:
         con.close()
+
+
+def _guarded(
+    con: duckdb.DuckDBPyConnection, check: dict[str, Any], types: dict[str, str], rows: int
+) -> Result:
+    """A rule that cannot run on this version fails at its own severity rather than aborting."""
+    try:
+        return _run(con, check, types, rows)
+    except duckdb.Error:
+        return Result(
+            describe(check),
+            check.get("severity", "warn"),
+            False,
+            rows,
+            note="The rule no longer fits this column; edit it",
+        )
 
 
 def _run(
@@ -208,13 +242,24 @@ def _run(
         sample = _sample(con, f"SELECT v FROM ({dupes}) ORDER BY n DESC, v LIMIT {SAMPLE}", [])
         return Result(text, severity, failing == 0, failing, sample)
     if kind == "between":
-        cast = "DOUBLE" if ctype in NUMERIC else "DATE"
+        bounds = [b for b in (check.get("min"), check.get("max")) if b is not None]
+        numeric = all(isinstance(b, (int, float)) and not isinstance(b, bool) for b in bounds)
+        if (ctype in NUMERIC) != numeric or (ctype not in NUMERIC and ctype != "date"):
+            return Result(
+                text, severity, False, rows, note=f"{col} now holds {ctype}; edit the range"
+            )
+
+        def cast(b: Any) -> str:
+            if ctype not in NUMERIC:
+                return "DATE"
+            return "HUGEINT" if isinstance(b, int) else "DOUBLE"  # whole numbers stay exact
+
         conds, params = [], []
         if check.get("min") is not None:
-            conds.append(f"{c} < CAST(? AS {cast})")
+            conds.append(f"{c} < CAST(? AS {cast(check['min'])})")
             params.append(check["min"])
         if check.get("max") is not None:
-            conds.append(f"{c} > CAST(? AS {cast})")
+            conds.append(f"{c} > CAST(? AS {cast(check['max'])})")
             params.append(check["max"])
         where = f"{c} IS NOT NULL AND ({' OR '.join(conds)})"
         failing = _one(con, f"SELECT count(*) FROM t WHERE {where}", params)

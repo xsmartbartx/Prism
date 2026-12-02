@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckCircle2, Pencil, Play, Plus, ShieldCheck, Trash2, XCircle } from "lucide-react";
 import { post, put, type CheckResult, type CheckRun, type ColumnContract, type DataCheck } from "../api";
 import { useApp } from "../app-state";
@@ -43,7 +43,9 @@ function Editor({ columns, initial, onClose, onSave }: Readonly<{
 }>) {
   const [column, setColumn] = useState(initial?.kind === "min_rows" ? "" : initial?.column ?? columns[0]?.name ?? "");
   const type = columns.find((c) => c.name === column)?.type;
-  const kinds: Kind[] = !column ? ["min_rows"] : ["not_empty", "unique", ...(type && RANGE_TYPES.has(type) ? (["between"] as Kind[]) : []), ...(type !== "float" ? (["one_of"] as Kind[]) : [])];
+  const offered: Kind[] = !column ? ["min_rows"] : ["not_empty", "unique", ...(type && RANGE_TYPES.has(type) ? (["between"] as Kind[]) : []), ...(type !== "float" ? (["one_of"] as Kind[]) : [])];
+  // A rule being edited keeps its own kind on its own column, even one not offered for new rules.
+  const kinds: Kind[] = initial && (initial.column ?? "") === column && !offered.includes(initial.kind) ? [initial.kind, ...offered] : offered;
   const [kind, setKind] = useState<Kind>(initial?.kind ?? "not_empty");
   const k: Kind = kinds.includes(kind) ? kind : kinds[0];
   const [min, setMin] = useState(initial?.min != null ? String(initial.min) : "");
@@ -57,7 +59,7 @@ function Editor({ columns, initial, onClose, onSave }: Readonly<{
     const base = { kind: k, severity } as DataCheck;
     if (k === "min_rows") return { ...base, min: Number(min) };
     if (k === "between") return { ...base, column, min: min || null, max: max || null };
-    if (k === "one_of") return { ...base, column, values: values.split(/[\n,]/).map((v) => v.trim()).filter(Boolean) };
+    if (k === "one_of") return { ...base, column, values: values.split("\n").map((v) => v.trim()).filter(Boolean) };
     return { ...base, column };
   };
   const ready = k === "min_rows" ? Number(min) >= 1 : k === "between" ? !!(min || max) : k === "one_of" ? values.trim() !== "" : !!column;
@@ -88,7 +90,7 @@ function Editor({ columns, initial, onClose, onSave }: Readonly<{
         )}
         {k === "min_rows" && <label className="field"><span>At least this many rows</span><input className="input" type="number" min={1} value={min} onChange={(e) => setMin(e.target.value)} /></label>}
         {k === "one_of" && (
-          <label className="field"><span>Allowed values (one per line, or separated by commas)</span>
+          <label className="field"><span>Allowed values, one per line</span>
             <textarea className="input" rows={4} value={values} onChange={(e) => setValues(e.target.value)} placeholder={"EU\nUS\nAPAC"} />
           </label>
         )}
@@ -110,17 +112,27 @@ export function ChecksCard({ datasetId, checks, run, columns, editable, canRun, 
   const { toast } = useApp();
   const [editing, setEditing] = useState<number | null | undefined>(undefined);
   const [running, setRunning] = useState(false);
-  const results = run && run.results.length === checks.length ? run.results : undefined;
+  const [saving, setSaving] = useState(false);
+  // The list as last saved: a second change made before the page reloads starts from it.
+  const [items, setItems] = useState<DataCheck[]>(checks);
+  useEffect(() => setItems(checks), [checks]);
+  const busy = saving || running;
+  const results = run && run.results.length === items.length ? run.results : undefined;
   const failed = results?.filter((r) => !r.passed).length ?? 0;
 
   const save = async (next: DataCheck[], message: string) => {
+    if (saving) return;
+    setSaving(true);
     try {
-      await put(`/api/v1/datasets/${datasetId}/checks`, { checks: next });
+      const r = await put<{ checks: DataCheck[] }>(`/api/v1/datasets/${datasetId}/checks`, { checks: next });
+      setItems(r.checks);
       toast(message);
       onChange();
       setEditing(undefined);
     } catch (e) {
       toast((e as Error).message, "error");
+    } finally {
+      setSaving(false);
     }
   };
   const runNow = async () => {
@@ -135,34 +147,34 @@ export function ChecksCard({ datasetId, checks, run, columns, editable, canRun, 
     }
   };
 
-  if (!checks.length && !editable) return null;
+  if (!items.length && !editable) return null;
   return (
     <div className="card">
       <div className="card-head">
         <h2 className="row" style={{ gap: 8 }}><ShieldCheck size={16} /> Data checks{" "}
-          {results && checks.length > 0 && (failed ? <span className="badge badge-warning">{failed} failing</span> : <span className="badge badge-success">all passing</span>)}
+          {results && items.length > 0 && (failed ? <span className="badge badge-warning">{failed} failing</span> : <span className="badge badge-success">all passing</span>)}
         </h2>
         <div className="row">
-          {canRun && checks.length > 0 && <button type="button" className="btn btn-sm" onClick={runNow} disabled={running}><Play size={14} /> {running ? "Running…" : "Run now"}</button>}
-          {editable && <button type="button" className="btn btn-sm" onClick={() => setEditing(null)}><Plus size={14} /> Add check</button>}
+          {canRun && items.length > 0 && <button type="button" className="btn btn-sm" onClick={runNow} disabled={busy}><Play size={14} /> {running ? "Running…" : "Run now"}</button>}
+          {editable && <button type="button" className="btn btn-sm" onClick={() => setEditing(null)} disabled={busy}><Plus size={14} /> Add check</button>}
         </div>
       </div>
-      {checks.length === 0 ? (
+      {items.length === 0 ? (
         <p className="muted card-pad" style={{ margin: 0 }}>Add rules the data must meet, such as <em>Order ID is unique</em> or <em>Revenue is never empty</em>. They run on every refresh; a refresh that breaks a <strong>blocking</strong> check is refused, so charts keep showing the last good data.</p>
       ) : (
         <div className="table-wrap" style={{ border: 0 }}>
           <table className="table">
             <thead><tr><th>Check</th><th>When broken</th><th>Current data</th>{editable && <th />}</tr></thead>
             <tbody>
-              {checks.map((c, i) => (
+              {items.map((c, i) => (
                 <tr key={`${describe(c)}${i}`}>
                   <td>{results?.[i]?.check ?? describe(c)}</td>
                   <td>{c.severity === "block" ? <span className="badge badge-danger">blocks refresh</span> : <span className="badge">warns</span>}</td>
                   <td><Outcome r={results?.[i]} /></td>
                   {editable && (
                     <td className="num" style={{ whiteSpace: "nowrap" }}>
-                      <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label={`Edit ${describe(c)}`} onClick={() => setEditing(i)}><Pencil size={14} /></button>
-                      <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label={`Remove ${describe(c)}`} onClick={() => void save(checks.filter((_, j) => j !== i), "Check removed")}><Trash2 size={14} /></button>
+                      <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label={`Edit ${describe(c)}`} onClick={() => setEditing(i)} disabled={busy}><Pencil size={14} /></button>
+                      <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label={`Remove ${describe(c)}`} onClick={() => void save(items.filter((_, j) => j !== i), "Check removed")} disabled={busy}><Trash2 size={14} /></button>
                     </td>
                   )}
                 </tr>
@@ -173,8 +185,8 @@ export function ChecksCard({ datasetId, checks, run, columns, editable, canRun, 
         </div>
       )}
       {editing !== undefined && (
-        <Editor columns={columns} initial={editing === null ? null : checks[editing]} onClose={() => setEditing(undefined)}
-          onSave={(c) => save(editing === null ? [...checks, c] : checks.map((x, j) => (j === editing ? c : x)), editing === null ? "Check added" : "Check saved")} />
+        <Editor columns={columns} initial={editing === null ? null : items[editing]} onClose={() => setEditing(undefined)}
+          onSave={(c) => save(editing === null ? [...items, c] : items.map((x, j) => (j === editing ? c : x)), editing === null ? "Check added" : "Check saved")} />
       )}
     </div>
   );

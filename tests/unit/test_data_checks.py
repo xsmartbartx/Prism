@@ -98,3 +98,41 @@ def test_stored_form_and_words() -> None:
     ]
     with pytest.raises(CheckError, match="at most 50"):
         clean_checks([{"kind": "min_rows", "min": 1}] * 51, TYPES)
+
+
+def test_whole_number_bounds_stay_exact() -> None:
+    big = 9007199254740993  # not representable as a float
+    types = {"n": "integer"}
+    rules = clean_checks([{"kind": "between", "column": "n", "max": str(big - 1)}], types)
+    assert rules[0]["max"] == big - 1 and isinstance(rules[0]["max"], int)
+    (r,) = run_checks(pa.table({"n": pa.array([big - 1, big], pa.int64())}), rules, types)
+    assert (r.failing, r.sample) == (1, (str(big),))  # a DOUBLE comparison would pass both
+    assert clean_checks([{"kind": "between", "column": "n", "min": "0.5"}], types)[0]["min"] == 0.5
+
+
+@pytest.mark.parametrize(
+    ("raw", "message"),
+    [
+        ({"kind": "min_rows", "min": 1.9}, "whole number"),
+        ({"kind": "min_rows", "min": "1.5"}, "whole number"),
+        ({"kind": "min_rows", "min": True}, "whole number"),
+        ({"kind": "between", "column": "Revenue", "max": "inf"}, "finite"),
+        ({"kind": "one_of", "column": "Revenue", "values": ["1.5"]}, "holds decimals"),
+    ],
+)
+def test_more_rules_are_checked(raw: dict[str, object], message: str) -> None:
+    with pytest.raises(CheckError, match=message):
+        clean_checks([raw], TYPES)
+    assert clean_checks([{"kind": "min_rows", "min": 12.0}], TYPES)[0]["min"] == 12
+
+
+def test_a_rule_that_no_longer_fits_fails_at_its_own_severity() -> None:
+    dated = clean_checks([{"kind": "between", "column": "Day", "min": "2026-01-01"}], TYPES)
+    # The column now holds numbers: the date bound cannot apply, and the load is not aborted.
+    (r,) = run_checks(pa.table({"Day": [1.0, 2.0]}), dated, {"Day": "float"})
+    assert (r.passed, r.severity, r.note) == (False, "warn", "Day now holds float; edit the range")
+    assert blocking([r]) == []
+    # Data that DuckDB cannot compare at all is a failure of that rule, not an exception.
+    ranged = clean_checks([{"kind": "between", "column": "Order ID", "min": 1, "severity": "block"}], TYPES)
+    (r,) = run_checks(pa.table({"Order ID": ["x", "y"]}), ranged, TYPES)
+    assert not r.passed and r.note == "The rule no longer fits this column; edit it" and blocking([r]) == [r]
