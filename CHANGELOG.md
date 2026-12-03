@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Reference lines: bar, line and area charts can show up to three dashed lines across the value axis, each a **Target** (a fixed value, such as a monthly goal or a limit) or the **Average** of the plotted values (of the stack totals on a stacked chart), with an optional label (*Q4 goal: 300,000*). The axis widens so a line always shows, unless the chart fixes its own axis range. Lines appear wherever the chart renders: the builder, dashboards, share pages, print and SVG export.
+
 ## 1.13.0 — 2026-12-02
 
 - Data checks: on a dataset's Overview, authors declare rules its rows must meet: a column *is never empty*, *is unique*, *is within a range* (numbers or dates), *is one of* a list of values, or the dataset *has at least N rows*. Checks run on every new version (upload, link or database refresh), when they are saved, and on **Run now**, and the dataset shows each one's result with the number of failing rows and examples. A check can **warn** (the data loads and the failure is shown) or **block**: a new version that breaks a blocking check is refused with the reason, so charts and dashboards keep showing the last good data, and a scheduled refresh records the failure like any other. Results are kept on each version and loads are audited with them. Adds migration `0006`.

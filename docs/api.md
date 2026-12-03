@@ -137,6 +137,8 @@ curl -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
   -d '{"fields": ["Order Date", "Revenue"]}' $PRISM/api/v1/datasets/<dataset_id>/recommend
 ```
 
+A bar, line or area chart's view can carry `"reference_lines": [{"kind": "value", "value": 300000, "label": "Q4 goal"}, {"kind": "average"}]` (up to three); an average needs one series, or stacked series.
+
 A KPI over time is a `kpi` chart with an `x` encoding on a date field and one `y` value; its query groups by that field only, with a `time_grain`, and fetches enough periods for the trend and the comparison (sorted newest first, with a `limit`). View options: `"compare": "previous" | "year"`, `"higher_is_better"` (default `true`), `"sparkline"` (default `true`) and `"complete_periods"` (default `true`: the period containing today is left out).
 
 ```json
