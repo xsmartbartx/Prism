@@ -307,6 +307,10 @@ class SvgRenderer:
                 vmin, vmax = _yrange(allv)
             else:
                 vmin, vmax = min(0.0, min(allv)), max(0.0, max(allv))
+        # Reference lines widen the axis so that they show (an explicit domain still wins).
+        refs = self._references(spec, series, stacked)
+        for value, _ in refs:
+            vmin, vmax = min(vmin, value), max(vmax, value)
         sc = spec.scales.get(EncodingChannel.Y)
         if sc and sc.domain_min is not None:
             vmin = sc.domain_min
@@ -419,7 +423,46 @@ class SvgRenderer:
             out += self._lines(
                 spec, cats, cat_labels, series, band, vpos, top, left, zero, stacked, theme
             )
+        for value, label in refs:  # drawn last, over the marks
+            if value < vmin - 1e-9 or value > vmax + 1e-9:
+                continue
+            p = vpos(value)
+            text = f"{label}: {self._fmt(spec, value)}"
+            halo = f' stroke="{theme["bg"]}" stroke-width="3" paint-order="stroke"'
+            if horizontal:
+                line = f'x1="{_f(p)}" y1="{_f(top)}" x2="{_f(p)}" y2="{_f(top + ph)}"'
+                tx, ty, anchor = p + 4, top + 10, "start"
+            else:
+                line = f'x1="{_f(left)}" y1="{_f(p)}" x2="{_f(left + pw)}" y2="{_f(p)}"'
+                tx, ty, anchor = left + pw - 4, p - 5, "end"
+            out += (
+                f'<g class="ref-line"><title>{_xml(text)}</title>'
+                f'<line {line} stroke="{theme["text"]}" stroke-width="1.5"'
+                f' stroke-dasharray="6 4" opacity="0.75"/>'
+                f'<text x="{_f(tx)}" y="{_f(ty)}" text-anchor="{anchor}" font-size="10"'
+                f' font-weight="600" fill="{theme["text"]}"{halo}>{_xml(text)}</text></g>'
+            )
         return out + "</svg>"
+
+    def _references(
+        self, spec: ViewSpec, series: list[_Series], stacked: bool
+    ) -> list[tuple[float, str]]:
+        """Reference lines as (value, label); an average of the plotted values (stack totals
+        when stacked), or nothing when there is no value to average."""
+        out: list[tuple[float, str]] = []
+        for ref in spec.reference_lines:
+            if ref.kind == "average":
+                if stacked:
+                    vals = [
+                        sum(s.values[i] or 0 for s in series) for i in range(len(series[0].values))
+                    ]
+                else:
+                    vals = [v for v in series[0].values if v is not None]
+                if vals:
+                    out.append((sum(vals) / len(vals), ref.label or "Average"))
+            elif ref.value is not None and math.isfinite(ref.value):
+                out.append((float(ref.value), ref.label or "Target"))
+        return out
 
     def _bars(
         self,

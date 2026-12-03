@@ -10,6 +10,7 @@ Phase 0 v0: Bar, line, table; SVG target.
 from __future__ import annotations
 
 from enum import Enum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -105,6 +106,16 @@ class GuideConfig(BaseModel):
     )
     show_ticks: bool = Field(default=True, description="Whether to show tick marks.")
     show_labels: bool = Field(default=True, description="Whether to show tick labels.")
+
+
+class ReferenceLine(BaseModel):
+    """A line across the value axis: a fixed value (a target, a limit) or the plotted average."""
+
+    kind: Literal["value", "average"] = "value"
+    value: float | None = Field(default=None, description="The line's value (kind 'value').")
+    label: str | None = Field(
+        default=None, max_length=40, description="Shown on the line; 'Target' or 'Average'."
+    )
 
 
 class ViewSpec(BaseModel):
@@ -228,6 +239,12 @@ class ViewSpec(BaseModel):
         ),
     )
 
+    reference_lines: list[ReferenceLine] = Field(
+        default_factory=list,
+        max_length=3,
+        description="Bar, line and area charts: lines across the value axis.",
+    )
+
     model_config = ConfigDict(frozen=True)
 
     def encodings_for(self, channel: EncodingChannel) -> list[Encoding]:
@@ -283,6 +300,19 @@ def validate_view(spec: ViewSpec, output_columns: list[str] | set[str]) -> list[
         errors.append("Use either several y encodings or a color encoding, not both")
     if spec.mark == MarkType.PIVOT and len(spec.encodings_for(EncodingChannel.Y)) > 1:
         errors.append("A pivot table shows one value; pick one")
+    if spec.reference_lines:
+        if spec.mark not in (MarkType.BAR, MarkType.LINE, MarkType.AREA):
+            errors.append("Reference lines are for bar, line and area charts")
+        several = len(spec.encodings_for(EncodingChannel.Y)) > 1 or bool(
+            spec.encoding_for(EncodingChannel.COLOR)
+        )
+        for ref in spec.reference_lines:
+            if ref.kind == "value" and ref.value is None:
+                errors.append("A reference line needs a value")
+            if ref.kind == "average" and several and not spec.stacked:
+                errors.append(
+                    "An average line needs a single series (or stacked series, for their totals)"
+                )
     if spec.mark == MarkType.KPI and spec.compare and not spec.encoding_for(EncodingChannel.X):
         errors.append("A KPI comparison needs a date field to compare periods over")
     return errors
