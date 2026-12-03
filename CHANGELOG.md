@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Data health warnings: when a dataset's current data fails a data check (set to warn), or its last scheduled or manual refresh from a link or database failed, viewers are told where they look at the numbers. The datasets list shows *n checks failing* and *refresh failed* badges; dashboard tiles and the print view carry a note under the chart (*Sales fails 1 data check: Revenue is never empty*, *The last refresh of Sales failed (2 times in a row); the data may be out of date*); and the Excel export lists the notes on its *About* sheet. Share pages, seen outside the workspace, do not show them.
+
 ## 1.14.0 — 2026-12-03
 
 - Reference lines: bar, line and area charts can show up to three dashed lines across the value axis, each a **Target** (a fixed value, such as a monthly goal or a limit) or the **Average** of the plotted values (of the stack totals on a stacked chart), with an optional label (*Q4 goal: 300,000*). The axis widens so a line always shows, unless the chart fixes its own axis range. Lines appear wherever the chart renders: the builder, dashboards, share pages, print and SVG export.

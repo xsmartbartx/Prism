@@ -91,12 +91,14 @@ def list_datasets(
     svc: Services = Depends(services),
 ) -> list[dict[str, Any]]:
     from server.db.models import DatasetVersion
+    from server.services.health import dataset_health
 
     with svc.db.transaction() as s:
         out = []
         for ds in svc.artifacts.list_datasets(s, a, q):
             v = s.get(DatasetVersion, ds.current_version_id) if ds.current_version_id else None
             d = dataset_out(ds)
+            d["health"] = dataset_health(s, ds, v)
             if v:
                 d.update(
                     row_count=v.row_count,

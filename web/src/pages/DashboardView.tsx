@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowDown, ArrowUp, Check, FileSpreadsheet, Pencil, Plus, Printer, Share2, Trash2, Type, X } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Check, FileSpreadsheet, Pencil, Plus, Printer, Share2, Trash2, Type, X } from "lucide-react";
 import { can, del, download, get, getText, put, type Chart, type Dashboard, type DashboardFilter, type Tile, type TileRender } from "../api";
 import { effectiveTheme, useApp, useLoad } from "../app-state";
 import { CrossFilterChip, FilterBar, FilterEditor, filterQuery, pickedParams, readCross, withoutCross } from "../components/DashboardFilters";
@@ -28,6 +28,7 @@ function TileChart({ dashboardId, id, theme, query, live, highlight, onPick }: R
 }>) {
   const [svg, setSvg] = useState<string | null>(null);
   const [skipped, setSkipped] = useState<string[]>([]);
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -37,10 +38,11 @@ function TileChart({ dashboardId, id, theme, query, live, highlight, onPick }: R
     setErr(null);
     if (live) {
       get<TileRender>(`/api/v1/dashboards/${dashboardId}/charts/${id}/render?theme=${theme}${query}`)
-        .then((r) => { if (current) { setSvg(r.svg); setSkipped(r.skipped); } })
+        .then((r) => { if (current) { setSvg(r.svg); setSkipped(r.skipped); setWarnings(r.warnings ?? []); } })
         .catch((e) => { if (current) setErr(e.message); });
     } else {
       setSkipped([]);
+      setWarnings([]);
       getText(`/api/v1/charts/${id}/render?theme=${theme}`)
         .then((svg) => { if (current) setSvg(svg); })
         .catch((e) => { if (current) setErr(e.message); });
@@ -85,6 +87,7 @@ function TileChart({ dashboardId, id, theme, query, live, highlight, onPick }: R
   if (err) return <div className="muted small">{err}</div>;
   return (
     <>
+      {warnings.map((w) => <p key={w} className="tile-note tile-warning" role="note"><AlertTriangle size={12} aria-hidden /> {w}</p>)}
       {skipped.length > 0 && <p className="tile-note">Not filtered by {skipped.join(", ")}: this chart's data has no such field.</p>}
       {/* Clicks and Enter/Space on the chart's marks (which are focusable buttons) bubble up here. */}
       <div ref={box} className={onPick ? "pickable" : undefined} onClick={onClick} onKeyDown={onKeyDown}>

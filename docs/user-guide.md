@@ -78,6 +78,8 @@ On a dataset's **Overview**, **Data checks → Add check** declares a rule its r
 
 Checks run whenever a new version loads (an upload, a link or database refresh, by hand or on a schedule), when you save them, and when you click **Run now**. The card shows each check's result for the current data, with the number of failing rows and a few examples.
 
+The datasets list marks a dataset whose current data fails a check (*1 check failing*), or whose last refresh failed (*refresh failed*). Dashboard tiles and the print view say so under each chart built on it, and the Excel export lists it on its *About* sheet, so nobody reads those numbers unaware. Share pages, seen outside the workspace, leave these notes out.
+
 Each check either **warns** or **blocks**. A warning loads the data and shows the failure. A blocking check refuses a new version that breaks it, with the reason (*Refused by data checks: Order ID is unique (2 rows, e.g. A-1)*). Charts and dashboards then keep showing the last good version, and a scheduled refresh records the failure as it does any other. Loads are audited with the checks' outcome.
 
 ## Calculated fields
