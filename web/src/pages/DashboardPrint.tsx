@@ -44,6 +44,7 @@ function PrintTile({ dashboardId, chartId, width, query, onDone }: Readonly<{
   if (!tile) return <div className="skeleton" style={{ height: 200 }} />;
   return (
     <>
+      {(tile.warnings ?? []).map((w) => <p key={w} className="tile-note tile-warning">⚠ {w}</p>)}
       {tile.skipped.length > 0 && <p className="tile-note">Not filtered by {tile.skipped.join(", ")}.</p>}
       <ChartSvg svg={tile.svg} minHeight={200} />
     </>

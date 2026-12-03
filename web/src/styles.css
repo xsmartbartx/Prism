@@ -317,6 +317,7 @@ button.chip:hover { border-color: var(--accent); }
 .text-tile .tile-body { padding: 14px 16px; }
 .print-text { border-style: dashed; }
 .tile-note { margin: 0 0 6px; font-size: 12px; color: var(--text-3); }
+.tile-warning { color: var(--warning); display: flex; gap: 5px; align-items: baseline; }
 
 /* ---------- Dashboard filters ---------- */
 .filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 16px; }
@@ -367,6 +368,7 @@ button.chip:hover { border-color: var(--accent); }
 .print-tile h2 { font-size: 14px; margin: 0 0 6px; color: #111; }
 .print-page .chart-svg svg { width: 100%; height: auto; }
 .print-page .tile-note { color: #555; }
+.print-page .tile-warning { color: #8a5a00; }
 .print-foot { margin-top: 16px; border-top: 1px solid #eee; padding-top: 6px; }
 @media print {
   @page { margin: 12mm; }

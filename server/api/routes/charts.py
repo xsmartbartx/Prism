@@ -361,7 +361,22 @@ def render_dashboard_chart(
         r = svc.artifacts.render_chart(
             s, a, chart, theme=theme, width=width, height=height, selections=selections
         )
-    return {"svg": r.svg, "applied": list(r.applied), "skipped": list(r.skipped)}
+        warnings = _health_notes(s, chart.dataset_id)
+    return {
+        "svg": r.svg,
+        "applied": list(r.applied),
+        "skipped": list(r.skipped),
+        "warnings": warnings,
+    }
+
+
+def _health_notes(s: Any, dataset_id: str) -> list[str]:
+    """What a tile's viewers should know about its data (failing checks, a failed refresh)."""
+    from server.db.models import Dataset
+    from server.services.health import dataset_health, health_notes
+
+    ds = s.get(Dataset, dataset_id)
+    return health_notes(ds.name, dataset_health(s, ds)) if ds is not None else []
 
 
 def _selection_text(sel: Any) -> str:
@@ -411,6 +426,7 @@ def export_dashboard(
             sheets.append((chart.name, list(r.outcome.result.columns), list(r.outcome.result.rows)))
             if r.skipped:
                 notes.append((chart.name, "Not filtered by " + ", ".join(r.skipped)))
+            notes += [(chart.name, w) for w in _health_notes(s, chart.dataset_id)]
         summary = [
             ("Dashboard", d.name),
             ("Exported", datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")),

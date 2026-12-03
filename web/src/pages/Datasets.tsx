@@ -128,7 +128,12 @@ export default function Datasets() {
                     <Link to={`/datasets/${d.id}`} onClick={(e) => e.stopPropagation()} style={{ fontWeight: 600 }}>{d.name}</Link>
                     {d.description && <div className="muted small truncate" style={{ maxWidth: 420 }}>{d.description}</div>}
                   </td>
-                  <td><StatusBadge status={d.status} />{d.quarantine_count ? <span className="badge badge-warning" style={{ marginLeft: 6 }}>{fmtNum(d.quarantine_count)} quarantined</span> : null}</td>
+                  <td>
+                    <StatusBadge status={d.status} />
+                    {d.quarantine_count ? <span className="badge badge-warning" style={{ marginLeft: 6 }}>{fmtNum(d.quarantine_count)} quarantined</span> : null}
+                    {d.health?.failing_checks.length ? <span className="badge badge-warning" style={{ marginLeft: 6 }} title={d.health.failing_checks.join("\n")}>{d.health.failing_checks.length} check{d.health.failing_checks.length === 1 ? "" : "s"} failing</span> : null}
+                    {d.health?.refresh_failed ? <span className="badge badge-danger" style={{ marginLeft: 6 }} title={`Failed ${d.health.refresh_failed.failures} time(s) in a row`}>refresh failed</span> : null}
+                  </td>
                   <td className="num">{fmtNum(d.row_count)}</td>
                   <td className="num">{fmtNum(d.column_count)}</td>
                   <td className="num">v{d.version ?? "–"}</td>
