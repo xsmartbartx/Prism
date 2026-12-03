@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AreaChart, BarChart3, Download, Grid3x3, Hash, LineChart, PieChart, Plus, Save, ScatterChart, Share2, Sparkles, Table2, Trash2, Wand2, X } from "lucide-react";
+import { AreaChart, BarChart3, Copy, Download, Grid3x3, ImageDown, Hash, LineChart, PieChart, Plus, Save, ScatterChart, Share2, Sparkles, Table2, Trash2, Wand2, X } from "lucide-react";
 import { can, del, download, get, post, put, type Aggregation, type Chart, type ColumnContract, type Dataset, type Filter, type QueryResult, type QuerySpec, type ViewSpec, datasetFields } from "../api";
 import { effectiveTheme, useApp, useLoad } from "../app-state";
 import ShareDialog from "../components/ShareDialog";
+import { copyImage, imageName, saveBlob, svgToPng } from "../image";
 import { ChartSvg, Confirm, DataTable, ErrorBox, PageLoading, TypeDot } from "../components/ui";
 
 type Mark = ViewSpec["mark"];
@@ -301,6 +302,12 @@ export default function ChartBuilder() {
           </p>
         </div>
         <div className="row">
+          {preview?.svg && !previewError && (
+            <>
+              <button type="button" className="btn" title="Download the chart as shown, as a PNG image" onClick={() => svgToPng(preview.svg).then((b) => saveBlob(b, imageName(name))).catch((e) => toast((e as Error).message, "error"))}><ImageDown size={16} /> PNG</button>
+              <button type="button" className="btn btn-icon" aria-label="Copy chart image" title="Copy the chart as an image, to paste into slides, email or chat" onClick={() => copyImage(svgToPng(preview.svg)).then(() => toast("Chart copied: paste it anywhere")).catch((e) => toast((e as Error).message, "error"))}><Copy size={16} /></button>
+            </>
+          )}
           {chart && <button className="btn" onClick={() => download(`/api/v1/charts/${chart.id}/export?format=svg`).catch((e) => toast(e.message, "error"))}><Download size={16} /> SVG</button>}
           {chart && <button className="btn" onClick={() => download(`/api/v1/charts/${chart.id}/export?format=xlsx`).catch((e) => toast(e.message, "error"))}><Download size={16} /> Data</button>}
           {chart && editable && <button className="btn" onClick={() => setShare(true)}><Share2 size={16} /> Share</button>}

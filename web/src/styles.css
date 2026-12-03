@@ -305,7 +305,11 @@ button.chip:hover { border-color: var(--accent); }
 .dash-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
 .dash-tile { min-width: 0; display: flex; flex-direction: column; }
 .dash-tile .card-head { padding: 10px 14px; }
-.dash-tile .tile-body { padding: 10px; flex: 1; }
+.dash-tile .tile-body { padding: 10px; flex: 1; position: relative; }
+.tile-actions { position: absolute; top: 4px; right: 4px; z-index: 1; display: flex; gap: 2px; opacity: 0; transition: opacity .15s; background: var(--surface); border-radius: var(--radius-sm); }
+.dash-tile:hover .tile-actions, .tile-actions:focus-within { opacity: 1; }
+@media (hover: none) { .tile-actions { opacity: 1; } }
+@media print { .tile-actions { display: none; } }
 .note-tile { font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
 .note-tile > :first-child { margin-top: 0; }
 .note-tile > :last-child { margin-bottom: 0; }

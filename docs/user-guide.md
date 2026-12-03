@@ -127,7 +127,7 @@ From a dataset click **New chart** (or **Charts → New chart**).
 - **Sort & limit**, **Display** (title, number format incl. currency, horizontal or stacked bars, value labels).
 - **Reference lines** (bar, line and area charts): up to three dashed lines across the value axis, each a **Target** at a value you give or the **Average** of the plotted values (on a stacked chart, of the stack totals), with an optional label. An average needs a single series unless the series are stacked.
 
-The preview is rendered live by the server exactly as it will appear in exports and share pages. **Show data** reveals the numbers behind the chart. **Save** stores the chart; **SVG** and **Data** export it.
+The preview is rendered live by the server exactly as it will appear in exports and share pages. **Show data** reveals the numbers behind the chart. **Save** stores the chart; **SVG** and **Data** export it. **PNG** downloads the chart as an image, and the copy button next to it puts it on the clipboard, to paste into slides, email or chat. On a dashboard, the same two buttons appear at the top right of each chart when you point at it, and the image includes the filters and selection you have applied.
 
 ### KPI comparisons
 
