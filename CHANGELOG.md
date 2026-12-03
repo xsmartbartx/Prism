@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.14.0 — 2026-12-03
 
 - Reference lines: bar, line and area charts can show up to three dashed lines across the value axis, each a **Target** (a fixed value, such as a monthly goal or a limit) or the **Average** of the plotted values (of the stack totals on a stacked chart), with an optional label (*Q4 goal: 300,000*). The axis widens so a line always shows, unless the chart fixes its own axis range. Lines appear wherever the chart renders: the builder, dashboards, share pages, print and SVG export.
 
