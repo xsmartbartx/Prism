@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AlertTriangle, ArrowDown, ArrowUp, Check, FileSpreadsheet, Pencil, Plus, Printer, Share2, Trash2, Type, X } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Check, Copy, ImageDown, FileSpreadsheet, Pencil, Plus, Printer, Share2, Trash2, Type, X } from "lucide-react";
 import { can, del, download, get, getText, put, type Chart, type Dashboard, type DashboardFilter, type Tile, type TileRender } from "../api";
 import { effectiveTheme, useApp, useLoad } from "../app-state";
 import { CrossFilterChip, FilterBar, FilterEditor, filterQuery, pickedParams, readCross, withoutCross } from "../components/DashboardFilters";
 import { Note } from "../components/Note";
 import ShareDialog from "../components/ShareDialog";
+import { copyImage, imageName, saveBlob, svgToPng } from "../image";
 import { ChartSvg, Confirm, Empty, ErrorBox, Modal, PageLoading } from "../components/ui";
 
 /**
@@ -20,13 +21,18 @@ const chartIdsOf = (layout: Tile[]): string[] => layout.flatMap((t) => (t.chart_
 /** Up to this many marks become keyboard stops; a denser chart is left to the dashboard filters. */
 const MAX_FOCUSABLE_MARKS = 60;
 
-function TileChart({ dashboardId, id, theme, query, live, highlight, onPick }: Readonly<{
-  dashboardId: string; id: string; theme: string; query: string; live: boolean;
+function TileChart({ dashboardId, id, name, theme, query, live, highlight, onPick }: Readonly<{
+  dashboardId: string; id: string; name: string; theme: string; query: string; live: boolean;
   /** Values selected by clicking this tile: shown highlighted, the rest dimmed. */
   highlight?: string[];
   onPick?: (pick: Pick) => void;
 }>) {
+  const { toast } = useApp();
   const [svg, setSvg] = useState<string | null>(null);
+  // What the shown SVG was rendered for: while a new filter loads the old chart stays on screen,
+  // but the image buttons wait for the chart that matches what is selected now.
+  const [renderedFor, setRenderedFor] = useState("");
+  const renderKey = `${dashboardId}|${id}|${theme}|${live ? query : ""}|${live}`;
   const [skipped, setSkipped] = useState<string[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);
@@ -38,16 +44,18 @@ function TileChart({ dashboardId, id, theme, query, live, highlight, onPick }: R
     setErr(null);
     if (live) {
       get<TileRender>(`/api/v1/dashboards/${dashboardId}/charts/${id}/render?theme=${theme}${query}`)
-        .then((r) => { if (current) { setSvg(r.svg); setSkipped(r.skipped); setWarnings(r.warnings ?? []); } })
+        .then((r) => { if (current) { setSvg(r.svg); setRenderedFor(renderKey); setSkipped(r.skipped); setWarnings(r.warnings ?? []); } })
         .catch((e) => { if (current) setErr(e.message); });
     } else {
       setSkipped([]);
       setWarnings([]);
       getText(`/api/v1/charts/${id}/render?theme=${theme}`)
-        .then((svg) => { if (current) setSvg(svg); })
+        .then((svg) => { if (current) { setSvg(svg); setRenderedFor(renderKey); } })
         .catch((e) => { if (current) setErr(e.message); });
     }
     return () => { current = false; };
+    // renderKey is derived from these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dashboardId, id, theme, query, live]);
 
   useEffect(() => {
@@ -85,10 +93,19 @@ function TileChart({ dashboardId, id, theme, query, live, highlight, onPick }: R
   };
 
   if (err) return <div className="muted small">{err}</div>;
+  const ready = renderedFor === renderKey;
   return (
     <>
       {warnings.map((w) => <p key={w} className="tile-note tile-warning" role="note"><AlertTriangle size={12} aria-hidden /> {w}</p>)}
       {skipped.length > 0 && <p className="tile-note">Not filtered by {skipped.join(", ")}: this chart's data has no such field.</p>}
+      {svg && (
+        <div className="tile-actions">
+          <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label={`Download ${name} as PNG`} title={ready ? "Download as PNG (as filtered)" : "Updating…"} disabled={!ready}
+            onClick={() => svgToPng(svg, { selected: highlight }).then((b) => saveBlob(b, imageName(name))).catch((e) => toast((e as Error).message, "error"))}><ImageDown size={14} /></button>
+          <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label={`Copy ${name} as an image`} title={ready ? "Copy as an image" : "Updating…"} disabled={!ready}
+            onClick={() => copyImage(svgToPng(svg, { selected: highlight })).then(() => toast("Chart copied: paste it anywhere")).catch((e) => toast((e as Error).message, "error"))}><Copy size={14} /></button>
+        </div>
+      )}
       {/* Clicks and Enter/Space on the chart's marks (which are focusable buttons) bubble up here. */}
       <div ref={box} className={onPick ? "pickable" : undefined} onClick={onClick} onKeyDown={onKeyDown}>
         <ChartSvg svg={svg} minHeight={220} />
@@ -269,7 +286,7 @@ export default function DashboardView() {
                   {controls}
                 </div>
                 <div className="tile-body">
-                  <TileChart dashboardId={data.id} id={chartId} theme={t}
+                  <TileChart dashboardId={data.id} id={chartId} name={c?.name ?? "Chart"} theme={t}
                     query={tileQuery(chartId)}
                     live={!edit && data.layout.some((x) => x.chart_id === chartId)}
                     highlight={cross?.source === chartId ? cross.values : undefined}
