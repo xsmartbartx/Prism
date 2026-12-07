@@ -309,6 +309,7 @@ button.chip:hover { border-color: var(--accent); }
 .tile-actions { position: absolute; top: 4px; right: 4px; z-index: 1; display: flex; gap: 2px; opacity: 0; transition: opacity .15s; background: var(--surface); border-radius: var(--radius-sm); }
 .dash-tile:hover .tile-actions, .tile-actions:focus-within { opacity: 1; }
 @media (hover: none) { .tile-actions { opacity: 1; } }
+@media (pointer: coarse) { .tile-actions { gap: 8px; } .tile-actions .btn { width: 44px; height: 44px; } }
 @media print { .tile-actions { display: none; } }
 .note-tile { font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
 .note-tile > :first-child { margin-top: 0; }

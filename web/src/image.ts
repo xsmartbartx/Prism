@@ -4,9 +4,22 @@ import { safeSvg } from "./components/ui";
 /** Twice the on-screen size: sharp on high-density screens and when scaled up in slides. */
 const SCALE = 2;
 
-export async function svgToPng(markup: string, scale = SCALE): Promise<Blob> {
+/** Opacity of marks a click selection leaves out (as `.picking .pick:not(.picked)` on screen). */
+const DIMMED = "0.28";
+
+/**
+ * The chart as a PNG at twice its own (SVG) size, whatever size it is shown at. With `selected`,
+ * the marks of other values are dimmed, as on the dashboard after a click.
+ */
+export async function svgToPng(markup: string, opts: { selected?: string[]; scale?: number } = {}): Promise<Blob> {
+  const scale = opts.scale ?? SCALE;
   const node = safeSvg(markup);
   if (!node) throw new Error("This chart has no image yet");
+  if (opts.selected?.length) {
+    for (const mark of Array.from(node.querySelectorAll<SVGElement>(".pick"))) {
+      if (!opts.selected.includes(mark.getAttribute("data-pick") ?? "")) mark.setAttribute("opacity", DIMMED);
+    }
+  }
   const view = node.viewBox?.baseVal;
   const w = Number.parseFloat(node.getAttribute("width") ?? "") || view?.width || 800;
   const h = Number.parseFloat(node.getAttribute("height") ?? "") || view?.height || 400;
