@@ -39,6 +39,8 @@ interface State {
   completePeriods: boolean;
   /** Bar, line and area: target lines (a value) or the plotted average. */
   refLines: { kind: "value" | "average"; value: string; label: string }[];
+  /** Bar, line and area: levels a dashboard click drills into, below the x axis. */
+  drill: { field: string; grain: string }[];
 }
 
 const MARKS: { mark: Mark; label: string; icon: JSX.Element }[] = [
@@ -54,7 +56,7 @@ const MARKS: { mark: Mark; label: string; icon: JSX.Element }[] = [
 const FNS: Fn[] = ["sum", "avg", "count", "count_distinct", "min", "max", "median"];
 const OPS: Record<string, string> = { eq: "=", ne: "≠", gt: ">", gte: "≥", lt: "<", lte: "≤", in: "is one of", not_in: "is not one of", contains: "contains", starts_with: "starts with", is_null: "is empty", not_null: "is not empty" };
 
-const EMPTY: State = { mark: "bar", x: "", ys: [], color: "", grain: "", filters: [], sortBy: "", sortDir: "desc", limit: 50, title: "", numberFormat: "auto", currency: "USD", orientation: "vertical", stacked: false, showValues: false, totals: true, heatmap: false, trend: "", trendGrain: "month", compare: "", higherIsBetter: true, sparkline: true, completePeriods: true, refLines: [] };
+const EMPTY: State = { mark: "bar", x: "", ys: [], color: "", grain: "", filters: [], sortBy: "", sortDir: "desc", limit: 50, title: "", numberFormat: "auto", currency: "USD", orientation: "vertical", stacked: false, showValues: false, totals: true, heatmap: false, trend: "", trendGrain: "month", compare: "", higherIsBetter: true, sparkline: true, completePeriods: true, refLines: [], drill: [] };
 /** How many periods a KPI over time fetches: a trend line, and a year back to compare with. */
 const KPI_PERIODS: Record<string, number> = { day: 400, week: 60, month: 25, quarter: 12, year: 10 };
 
@@ -79,7 +81,10 @@ export function toSpecs(s: State): { query: QuerySpec; view: ViewSpec } {
     ? s.refLines.filter((r) => r.kind === "average" || (r.value.trim() !== "" && Number.isFinite(Number(r.value))))
         .map((r) => ({ kind: r.kind, value: r.kind === "value" ? Number(r.value) : null, label: r.label.trim() || null }))
     : [];
-  const display = { title: s.title || null, number_format: s.numberFormat, currency: s.currency, orientation: s.orientation, stacked: s.stacked, show_values: s.showValues, totals: s.totals, heatmap: s.heatmap, reference_lines: refs };
+  const drill = ["bar", "line", "area"].includes(s.mark)
+    ? s.drill.filter((d) => d.field).map((d) => ({ field: d.field, time_grain: d.grain || null }))
+    : [];
+  const display = { title: s.title || null, number_format: s.numberFormat, currency: s.currency, orientation: s.orientation, stacked: s.stacked, show_values: s.showValues, totals: s.totals, heatmap: s.heatmap, reference_lines: refs, drill };
   // A sort on a column the chart no longer outputs (e.g. after changing the x field) is dropped.
   const sortOn = (outs: string[]) => (s.sortBy && outs.includes(s.sortBy) ? [{ column: s.sortBy, direction: s.sortDir }] : []);
   if (s.mark === "kpi" && s.trend) {
@@ -152,6 +157,7 @@ export function fromSpecs(q: QuerySpec, v: ViewSpec): State {
     sparkline: v.sparkline ?? true,
     completePeriods: v.complete_periods ?? true,
     refLines: (v.reference_lines ?? []).map((r) => ({ kind: r.kind, value: r.value != null ? String(r.value) : "", label: r.label ?? "" })),
+    drill: (v.drill ?? []).map((d) => ({ field: d.field, grain: d.time_grain ?? "" })),
   };
 }
 
@@ -473,6 +479,33 @@ export default function ChartBuilder() {
             )}
             {["bar", "line"].includes(state.mark) && (
               <label className="check"><input type="checkbox" checked={state.showValues} onChange={(e) => set({ showValues: e.target.checked })} disabled={!editable} /> Show value labels</label>
+            )}
+            {["bar", "line", "area"].includes(state.mark) && (
+              <div className="field" style={{ fontWeight: 550, fontSize: 13 }}>
+                Drill down on dashboards
+                <span className="muted small" style={{ fontWeight: 400 }}>Clicking a {state.mark === "bar" ? "bar" : "point"} shows the next level for that value.</span>
+                <div className="stack" style={{ gap: 6, marginTop: 6 }}>
+                  {state.drill.map((d, i) => {
+                    const change = (p: Partial<State["drill"][number]>) => set({ drill: state.drill.map((x, j) => (j === i ? { ...x, ...p } : x)) });
+                    const isDate = cols.find((c) => c.name === d.field)?.type === "date";
+                    return (
+                      <div className="row" key={i} style={{ flexWrap: "nowrap", gap: 6 }}>
+                        <span className="muted small" style={{ width: 16 }}>{i + 1}.</span>
+                        {fieldSelect({ value: d.field, onChange: (v) => change({ field: v, grain: cols.find((c) => c.name === v)?.type === "date" ? d.grain || "month" : "" }), allowEmpty: "Field…" })}
+                        {isDate && (
+                          <select className="input input-sm" style={{ width: 96 }} value={d.grain} onChange={(e) => change({ grain: e.target.value })} disabled={!editable} aria-label="Drill level time bucket">
+                            {["year", "quarter", "month", "week", "day"].map((g) => <option key={g} value={g}>{g[0].toUpperCase() + g.slice(1)}</option>)}
+                          </select>
+                        )}
+                        {editable && <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label="Remove drill level" onClick={() => set({ drill: state.drill.filter((_, j) => j !== i) })}><X size={14} /></button>}
+                      </div>
+                    );
+                  })}
+                  {editable && state.drill.length < 4 && (
+                    <button type="button" className="btn btn-sm" style={{ alignSelf: "flex-start" }} onClick={() => set({ drill: [...state.drill, { field: "", grain: "" }] })}><Plus size={14} /> Add a drill level</button>
+                  )}
+                </div>
+              </div>
             )}
             {["bar", "line", "area"].includes(state.mark) && (
               <div className="field" style={{ fontWeight: 550, fontSize: 13 }}>

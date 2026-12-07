@@ -118,6 +118,13 @@ class ReferenceLine(BaseModel):
     )
 
 
+class DrillLevel(BaseModel):
+    """A level below a chart's x axis to drill into: another field, or a date at a finer bucket."""
+
+    field: str = Field(min_length=1, max_length=200)
+    time_grain: str | None = Field(default=None, pattern="^(day|week|month|quarter|year)$")
+
+
 class ViewSpec(BaseModel):
     """Declarative chart specification.
 
@@ -245,6 +252,12 @@ class ViewSpec(BaseModel):
         description="Bar, line and area charts: lines across the value axis.",
     )
 
+    drill: list[DrillLevel] = Field(
+        default_factory=list,
+        max_length=4,
+        description="Bar, line and area charts: levels a dashboard click drills down into.",
+    )
+
     model_config = ConfigDict(frozen=True)
 
     def encodings_for(self, channel: EncodingChannel) -> list[Encoding]:
@@ -313,6 +326,12 @@ def validate_view(spec: ViewSpec, output_columns: list[str] | set[str]) -> list[
                 errors.append(
                     "An average line needs a single series (or stacked series, for their totals)"
                 )
+    if spec.drill:
+        if spec.mark not in (MarkType.BAR, MarkType.LINE, MarkType.AREA):
+            errors.append("Drill-down is for bar, line and area charts")
+        steps = [(d.field, d.time_grain) for d in spec.drill]
+        if len(set(steps)) != len(steps):
+            errors.append("A drill path visits each level once")
     if spec.mark == MarkType.KPI and spec.compare and not spec.encoding_for(EncodingChannel.X):
         errors.append("A KPI comparison needs a date field to compare periods over")
     return errors

@@ -177,6 +177,12 @@ A filter applies to every chart whose dataset has a field of that name. Matching
 
 The picked values are part of the page address, so copying the link shares the filtered view. Shared dashboard links (`/s/…`) show the same filters as a simple form; viewers can filter without signing in, and the page needs no JavaScript.
 
+### Drill down
+
+A bar, line or area chart can drill down. In the chart builder, under **Drill down on dashboards**, add up to four levels below the chart's axis: other fields (*Region*, then *Product*) or the same date with a finer time bucket (*by year*, then *by month*).
+
+On a dashboard, clicking a bar or point of such a chart shows the next level for that value: the regions of the clicked channel, or the months of the clicked year. A breadcrumb above the chart shows where you are (*All · Channel › Online · by Region*); click any step to go back up. At the deepest level, a click filters the other charts as usual. The drill path is part of the page address, and print and the Excel export show the drilled view.
+
 ### Click to filter
 
 Click a bar, a point on a line or a slice of a donut to filter the **other** charts on the dashboard to that value. No filter has to be set up first, and it works on any field. The chart you clicked keeps all its bars and highlights your choice; a chip above the charts (for example *Region: EU*) shows what is selected.

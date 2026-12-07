@@ -166,6 +166,8 @@ export interface ViewSpec {
   mark: "bar" | "line" | "area" | "scatter" | "pie" | "kpi" | "table" | "pivot"; encodings: Encoding[]; title?: string | null;
   totals?: boolean; heatmap?: boolean;
   reference_lines?: { kind: "value" | "average"; value?: number | null; label?: string | null }[];
+  /** Bar, line and area: levels a dashboard click drills down into, below the x axis. */
+  drill?: { field: string; time_grain?: string | null }[];
   compare?: "previous" | "year" | null; higher_is_better?: boolean; sparkline?: boolean; complete_periods?: boolean;
   orientation?: "vertical" | "horizontal"; stacked?: boolean; show_values?: boolean; show_legend?: boolean;
   number_format?: string; currency?: string; time_grain?: string | null; width?: number; height?: number; theme?: string; locale?: string;
@@ -177,7 +179,9 @@ export interface DashboardFilter { field: string; kind: "values" | "date_range";
 export interface Dashboard { id: string; name: string; description: string; layout: Tile[]; filters: DashboardFilter[]; updated_at: string; charts?: Record<string, Chart> }
 export interface FilterField { field: string; types: PrismType[]; charts: number; kinds: DashboardFilter["kind"][] }
 export interface FilterOptions { field: string; kind: DashboardFilter["kind"]; label: string; values?: string[]; truncated?: boolean; omitted_long?: number; min?: string | null; max?: string | null }
-export interface TileRender { svg: string; applied: string[]; skipped: string[]; warnings?: string[] }
+export interface TileRender { svg: string; applied: string[]; skipped: string[]; warnings?: string[]; drill?: TileDrill | null }
+/** A tile's drill path: every level (the chart's axis first) and the values clicked so far. */
+export interface TileDrill { levels: { field: string; grain: string | null }[]; path: string[] }
 /** What a dataset's viewers should know: failing data checks, a failed last refresh. */
 export interface DataHealth { failing_checks: string[]; refresh_failed: { at: string | null; failures: number } | null }
 export interface Share { id: string; artifact_type: string; artifact_id: string; created_at: string; expires_at: string | null; revoked_at: string | null; use_count: number; allow_embed: boolean; active: boolean; url?: string; embed_url?: string; token?: string }

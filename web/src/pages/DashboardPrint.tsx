@@ -3,7 +3,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { Printer } from "lucide-react";
 import { get, type Dashboard, type TileRender } from "../api";
 import { useLoad } from "../app-state";
-import { FILTER_PARAM, dateMode, presetLabel, readCross, withoutCross } from "../components/DashboardFilters";
+import { FILTER_PARAM, crossValueLabel, dateMode, presetLabel, readCross, withoutCross } from "../components/DashboardFilters";
 import { Note } from "../components/Note";
 import { ChartSvg, ErrorBox, PageLoading } from "../components/ui";
 
@@ -45,6 +45,9 @@ function PrintTile({ dashboardId, chartId, width, query, onDone }: Readonly<{
   return (
     <>
       {(tile.warnings ?? []).map((w) => <p key={w} className="tile-note tile-warning">⚠ {w}</p>)}
+      {tile.drill && tile.drill.path.length > 0 && (
+        <p className="tile-note">Drilled into {tile.drill.path.map((v, i) => crossValueLabel(v, tile.drill?.levels[i].grain ?? null)).join(" › ")}, by {tile.drill.levels[tile.drill.path.length].field}</p>
+      )}
       {tile.skipped.length > 0 && <p className="tile-note">Not filtered by {tile.skipped.join(", ")}.</p>}
       <ChartSvg svg={tile.svg} minHeight={200} />
     </>
