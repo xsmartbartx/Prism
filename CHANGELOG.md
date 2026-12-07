@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.16.0 — 2026-12-07
 
 - Chart images: **PNG** on a chart's page, and a download button on each dashboard tile (shown on hover), save the chart as a PNG at twice the chart's own size (1600×800 for an 800×400 chart, however large it is shown), as filtered: with the tile's dashboard filters, and its click selection highlighted as on screen. A copy button puts the same image on the clipboard to paste into slides, email or chat (where the browser allows it; otherwise it says so and the download works instead).
 
