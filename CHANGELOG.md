@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.17.0 — 2026-12-08
 
 - Drill-down on dashboards: a bar, line or area chart can have a drill path of up to four levels below its axis, either other fields (*Channel → Region → Product*) or the same date at a finer bucket (*Order Date by year → by month → by day*). On a dashboard, clicking a mark shows the next level for that value; a breadcrumb above the chart (*All · Channel › Online › APAC · by Order Date*) steps back. At the deepest level a click filters the other charts as before. The path is part of the page address, so a link reproduces it, and print and Excel exports show the drilled view, with the path noted on the *About* sheet. Set it in the chart builder under **Drill down on dashboards**.
 
