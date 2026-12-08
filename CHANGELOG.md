@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Email: the instance owner can set an SMTP server under **Settings → Email** (host, port, STARTTLS / SSL/TLS / none, user name, password, From address and name), check it with **Send test email**, and remove it. Invitations are then emailed to the person, with the link still shown to copy; if sending fails, the invitation stands and the reason is shown. The password is encrypted at rest with the instance key. Before connecting, Prism checks the server's address, as it does for link imports: loopback, link-local (cloud metadata) and multicast addresses are refused, private networks are allowed for internal relays, and the connection is pinned to the checked address with TLS verified for the host name. Settings changes and test messages are audited. This is the groundwork for scheduled reports by email.
+
 ## 1.17.0 — 2026-12-08
 
 - Drill-down on dashboards: a bar, line or area chart can have a drill path of up to four levels below its axis, either other fields (*Channel → Region → Product*) or the same date at a finer bucket (*Order Date by year → by month → by day*). On a dashboard, clicking a mark shows the next level for that value; a breadcrumb above the chart (*All · Channel › Online › APAC · by Order Date*) steps back. At the deepest level a click filters the other charts as before. The path is part of the page address, so a link reproduces it, and print and Excel exports show the drilled view, with the path noted on the *About* sheet. Set it in the chart builder under **Drill down on dashboards**.

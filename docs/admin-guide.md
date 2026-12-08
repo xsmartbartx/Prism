@@ -17,7 +17,7 @@ The Auditor role is deliberately separate: reviewing who did what should not req
 
 ### Invite people
 
-**Invite** → email + role → **Create invite link**. Send the single-use link (valid 72 hours) by any channel; the person chooses their own password. No mail server is needed. Pending invites count toward the plan's seat limit.
+**Invite** → email + role → **Invite**. With [email](#email) set up, Prism emails the single-use link (valid 72 hours); without it, or if sending fails, send the link shown by any channel. The person chooses their own password. Pending invites count toward the plan's seat limit.
 
 ### Reset a password
 
@@ -26,6 +26,20 @@ The Auditor role is deliberately separate: reviewing who did what should not req
 ### Workspaces
 
 Workspaces separate datasets, charts, dashboards, members and the audit view completely — e.g. one per department or client. Create one in **Settings → New workspace**; switch with the selector in the sidebar.
+
+## Email
+
+Prism can send email through an SMTP server: your email provider's (Postmark, SendGrid, Mailgun, Amazon SES, Microsoft 365, Google Workspace…) or your organisation's relay. As the instance owner, open **Settings → Email**:
+
+- **Server**, **Port** and **Security**: usually port 587 with STARTTLS, or 465 with SSL/TLS. Note that many cloud hosts block outgoing port 25.
+- **User name** and **Password**: the SMTP credentials. The password is stored encrypted, and the field shows *unchanged* until you type a new one.
+- **From address** and **From name**: who the mail comes from. Use an address your provider allows you to send from, ideally on a domain with SPF and DKIM set up.
+
+**Send test email** sends a message to you, and says what went wrong if it cannot (wrong password, refused sender, unreachable server…). **Remove** turns email off.
+
+With email set up, **Members → Invite** emails the invitation link to the person; the link is still shown, in case the message does not arrive. If sending fails, the invitation is kept and the reason is shown.
+
+Prism refuses mail servers on loopback, link-local (cloud metadata) and multicast addresses, and allows private networks, for an internal relay.
 
 ## Certification
 

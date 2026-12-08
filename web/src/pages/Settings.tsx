@@ -77,9 +77,76 @@ export function SettingsHome() {
             <p className="muted small"><a href="/api/docs" target="_blank" rel="noreferrer">REST API documentation</a></p>
           </div>
         )}
+        {me.user.is_superadmin && <EmailSettings />}
       </div>
       {newWs && <NewWorkspace onClose={() => setNewWs(false)} />}
     </>
+  );
+}
+
+interface EmailConfig { configured: boolean; host: string; port: number; security: string; username: string; sender: string; sender_name: string; has_password: boolean }
+
+/** The instance's SMTP server (instance owner only): invitations go out by email once it is set. */
+function EmailSettings() {
+  const { toast } = useApp();
+  const cfg = useLoad<EmailConfig>("/api/v1/admin/email");
+  const [form, setForm] = useState<(EmailConfig & { password: string }) | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (cfg.error || !cfg.data) return null;
+  const f = form ?? { ...cfg.data, password: "" };
+  const set = (p: Partial<typeof f>) => setForm({ ...f, ...p });
+  const save = async () => {
+    setBusy(true);
+    try {
+      // An empty password field keeps the stored one.
+      const saved = await put<EmailConfig>("/api/v1/admin/email", { ...f, password: f.password === "" ? null : f.password });
+      setForm(null);
+      cfg.setData(saved);
+      toast("Mail settings saved");
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const test = async () => {
+    setBusy(true);
+    try {
+      const r = await post<{ to: string }>("/api/v1/admin/email/test");
+      toast(`Test message sent to ${r.to}`);
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="card card-pad stack">
+      <div className="row-between"><h2>Email</h2><span className={`badge ${cfg.data.configured ? "badge-success" : ""}`}>{cfg.data.configured ? "sending" : "off"}</span></div>
+      <p className="muted small" style={{ margin: 0 }}>An SMTP server Prism sends mail through, such as your email provider's or your organisation's relay. Invitations are emailed once it is set; until then, invitation links are copied by hand.</p>
+      <div className="row" style={{ flexWrap: "nowrap" }}>
+        <label className="field grow">Server<input className="input" value={f.host} onChange={(e) => set({ host: e.target.value })} placeholder="smtp.example.com" /></label>
+        <label className="field" style={{ width: 90 }}>Port<input className="input" type="number" value={f.port} onChange={(e) => set({ port: Number(e.target.value) })} /></label>
+        <label className="field" style={{ width: 130 }}>Security
+          <select className="input" value={f.security} onChange={(e) => set({ security: e.target.value, port: e.target.value === "ssl" ? 465 : f.port === 465 ? 587 : f.port })}>
+            <option value="starttls">STARTTLS</option><option value="ssl">SSL/TLS</option><option value="none">None</option>
+          </select>
+        </label>
+      </div>
+      <div className="row" style={{ flexWrap: "nowrap" }}>
+        <label className="field grow">User name<input className="input" value={f.username} onChange={(e) => set({ username: e.target.value })} autoComplete="off" /></label>
+        <label className="field grow">Password<input className="input" type="password" value={f.password} onChange={(e) => set({ password: e.target.value })} placeholder={cfg.data.has_password ? "unchanged" : ""} autoComplete="new-password" /></label>
+      </div>
+      <div className="row" style={{ flexWrap: "nowrap" }}>
+        <label className="field grow">From address<input className="input" type="email" value={f.sender} onChange={(e) => set({ sender: e.target.value })} placeholder="reports@example.com" /></label>
+        <label className="field grow">From name<input className="input" value={f.sender_name} onChange={(e) => set({ sender_name: e.target.value })} /></label>
+      </div>
+      <div className="row">
+        <button className="btn btn-primary" onClick={save} disabled={busy || !f.host || !f.sender}>Save</button>
+        <button className="btn" onClick={test} disabled={busy || !cfg.data.configured || form !== null} title={form !== null ? "Save first" : "Send a test message to you"}>Send test email</button>
+        {cfg.data.configured && <button className="btn btn-ghost" disabled={busy} onClick={async () => { await del("/api/v1/admin/email"); setForm(null); void cfg.reload(); toast("Mail settings removed"); }}>Remove</button>}
+      </div>
+    </div>
   );
 }
 
@@ -104,14 +171,14 @@ function NewWorkspace({ onClose }: { onClose: () => void }) {
   );
 }
 
-interface Invite { id: string; email: string; role: Role; expires_at: string; link?: string }
+interface Invite { id: string; email: string; role: Role; expires_at: string; link?: string; emailed?: boolean; email_error?: string }
 
 export function Members() {
   const { me, toast } = useApp();
   const members = useLoad<(User & { role: Role })[]>("/api/v1/workspace/members");
   const invites = useLoad<Invite[]>("/api/v1/workspace/invites");
   const [inviting, setInviting] = useState(false);
-  const [link, setLink] = useState<{ title: string; url: string } | null>(null);
+  const [link, setLink] = useState<{ title: string; url: string; note?: string; error?: string } | null>(null);
   const [removing, setRemoving] = useState<User | null>(null);
 
   if (members.error) return <ErrorBox error={members.error} />;
@@ -171,10 +238,20 @@ export function Members() {
         <h3 style={{ marginBottom: 8 }}>Roles</h3>
         <dl className="kbd-row">{ROLES.map((r) => <Fragment key={r}><dt>{r}</dt><dd>{ROLE_HELP[r]}</dd></Fragment>)}</dl>
       </div>
-      {inviting && <InviteModal onClose={() => setInviting(false)} onCreated={(inv) => { setInviting(false); void invites.reload(); setLink({ title: `Invitation for ${inv.email}`, url: inv.link! }); }} />}
+      {inviting && <InviteModal onClose={() => setInviting(false)} onCreated={(inv) => {
+        setInviting(false);
+        void invites.reload();
+        setLink({
+          title: `Invitation for ${inv.email}`, url: inv.link!,
+          note: inv.emailed ? `Emailed to ${inv.email}. The link is here too, in case it does not arrive.` : undefined,
+          error: inv.email_error ? `The email could not be sent: ${inv.email_error}` : undefined,
+        });
+      }} />}
       {link && (
         <Modal title={link.title} onClose={() => setLink(null)}>
-          <p className="muted small">Send this single-use link to the person (chat, email, …). It is shown only once.</p>
+          {link.note && <p className="row small" style={{ gap: 6, color: "var(--success)" }}><CheckCircle2 size={14} /> {link.note}</p>}
+          {link.error && <p className="small" role="alert" style={{ color: "var(--warning)" }}>{link.error}</p>}
+          <p className="muted small">{link.note ? "" : "Send this single-use link to the person (chat, email, …). "}It is shown only once.</p>
           <CopyField value={link.url} />
         </Modal>
       )}
@@ -198,7 +275,7 @@ function InviteModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
     }
   };
   return (
-    <Modal title="Invite a member" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={submit} disabled={!email}>Create invite link</button></>}>
+    <Modal title="Invite a member" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={submit} disabled={!email}>Invite</button></>}>
       <label className="field">Email<input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
       <label className="field">Role<span className="hint">{ROLE_HELP[role]}</span>
         <select className="input" value={role} onChange={(e) => setRole(e.target.value as Role)}>{ROLES.map((r) => <option key={r} value={r}>{r}</option>)}</select>
