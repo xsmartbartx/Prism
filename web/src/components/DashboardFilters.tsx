@@ -5,9 +5,10 @@ import { get, post, type DashboardFilter, type FilterField, type FilterOptions }
 /**
  * URL parameters that carry filter selections: fv<i> (values), ff<i> / ft<i> (date from / to),
  * fr<i> (a period relative to today, "custom" or "all"), and the cross-filter a click in a tile
- * sets: xf (field), xv (values), xg (time grain), xc (clicked chart).
+ * sets: xf (field), xv (values), xg (time grain), xc (clicked chart), and drill-down steps:
+ * dr=<chart id>:<value> (repeatable, in order).
  */
-export const FILTER_PARAM = /^(f[vftr]\d+|x[fvgc])$/;
+export const FILTER_PARAM = /^(f[vftr]\d+|x[fvgc]|dr)$/;
 
 /** Periods relative to today, worked out by the server (same keys as its PRESETS). */
 export const DATE_PRESETS: [string, string][] = [
@@ -64,7 +65,7 @@ export function withoutCross(params: URLSearchParams): URLSearchParams {
   return next;
 }
 
-function crossValueLabel(value: string, grain: string | null): string {
+export function crossValueLabel(value: string, grain: string | null): string {
   const d = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00`) : null;
   if (!d || Number.isNaN(d.getTime())) return value;
   if (grain === "year") return String(d.getFullYear());
@@ -312,4 +313,12 @@ export function FilterEditor({ chartIds, filters, onChange }: {
       )}
     </div>
   );
+}
+
+/** The next URL with a tile's drill path set (an empty path goes back to the top level). */
+export function drilledParams(params: URLSearchParams, chartId: string, path: string[]): URLSearchParams {
+  const next = new URLSearchParams();
+  params.forEach((v, k) => { if (!(k === "dr" && v.startsWith(`${chartId}:`))) next.append(k, v); });
+  path.forEach((v) => next.append("dr", `${chartId}:${v}`));
+  return next;
 }

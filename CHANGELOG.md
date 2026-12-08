@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Drill-down on dashboards: a bar, line or area chart can have a drill path of up to four levels below its axis, either other fields (*Channel → Region → Product*) or the same date at a finer bucket (*Order Date by year → by month → by day*). On a dashboard, clicking a mark shows the next level for that value; a breadcrumb above the chart (*All · Channel › Online › APAC · by Order Date*) steps back. At the deepest level a click filters the other charts as before. The path is part of the page address, so a link reproduces it, and print and Excel exports show the drilled view, with the path noted on the *About* sheet. Set it in the chart builder under **Drill down on dashboards**.
+
 ## 1.16.0 — 2026-12-07
 
 - Chart images: **PNG** on a chart's page, and a download button on each dashboard tile (shown on hover), save the chart as a PNG at twice the chart's own size (1600×800 for an 800×400 chart, however large it is shown), as filtered: with the tile's dashboard filters, and its click selection highlighted as on screen. A copy button puts the same image on the clipboard to paste into slides, email or chat (where the browser allows it; otherwise it says so and the download works instead).

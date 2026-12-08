@@ -41,6 +41,7 @@ from server.services.dashboard_filters import (
     field_key,
     resolve_column,
 )
+from server.services.drill import apply_drill, drill_errors
 from server.services.queries import QueryOutcome, QueryService, dataset_types
 
 MAX_DASHBOARD_TILES = 48
@@ -63,6 +64,7 @@ class RenderedChart:
     # Dashboard filters (labels) that narrowed this chart, and those that could not apply to it.
     applied: tuple[str, ...] = ()
     skipped: tuple[str, ...] = ()
+    drill_path: tuple[str, ...] = ()  # the drill steps taken (values, top level first)
 
 
 @dataclass(frozen=True)
@@ -210,6 +212,10 @@ class ArtifactService:
             raise BadRequest("; ".join(pivot_errors))
         if view.mark == MarkType.KPI and (kpi_errors := _kpi_query_errors(query, view)):
             raise BadRequest("; ".join(kpi_errors))
+        if view.drill:
+            types = dataset_types(ds, self.queries.current_version(s, ds))
+            if drill_problems := drill_errors(view, query, types):
+                raise BadRequest("; ".join(drill_problems))
         outcome = self.queries.run(s, actor, ds, query)
         errors = validate_view(view, list(outcome.result.columns))
         if errors:
@@ -330,6 +336,7 @@ class ArtifactService:
         width: int | None = None,
         height: int | None = None,
         selections: list[Selection] | None = None,
+        drill: list[str] | None = None,
     ) -> RenderedChart:
         ds = s.get(Dataset, chart.dataset_id)
         if ds is None:
@@ -337,9 +344,14 @@ class ArtifactService:
         q, v = parse_specs(chart.query_spec, chart.view_spec)
         applied: list[str] = []
         skipped: list[str] = []
-        if selections:
+        path: list[str] = []
+        if drill or selections:
             types = dataset_types(ds, self.queries.current_version(s, ds))
-            q, applied, skipped = apply_selections(q, types, selections)
+            if drill:
+                # The chart's own narrowing: typed filters, not dashboard filters to report.
+                q, v, path = apply_drill(q, v, drill, types)
+            if selections:
+                q, applied, skipped = apply_selections(q, types, selections)
         overrides: dict[str, Any] = {}
         if theme in ("light", "dark"):
             overrides["theme"] = theme
@@ -348,7 +360,7 @@ class ArtifactService:
         if height:
             overrides["height"] = max(100, min(height, 4000))
         r = self.render(s, actor, ds, q, v, overrides=overrides or None)
-        if not (applied or skipped):
+        if not (applied or skipped or path):
             return r
         return RenderedChart(
             svg=r.svg,
@@ -356,6 +368,7 @@ class ArtifactService:
             view=r.view,
             applied=tuple(applied),
             skipped=tuple(skipped),
+            drill_path=tuple(path),
         )
 
     # ------------------------------------------------------------------

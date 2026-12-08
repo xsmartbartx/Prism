@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AlertTriangle, ArrowDown, ArrowUp, Check, Copy, ImageDown, FileSpreadsheet, Pencil, Plus, Printer, Share2, Trash2, Type, X } from "lucide-react";
-import { can, del, download, get, getText, put, type Chart, type Dashboard, type DashboardFilter, type Tile, type TileRender } from "../api";
+import { AlertTriangle, ArrowDown, ArrowUp, Check, ChevronRight, Copy, ImageDown, FileSpreadsheet, Pencil, Plus, Printer, Share2, Trash2, Type, X } from "lucide-react";
+import { can, del, download, get, getText, put, type Chart, type Dashboard, type DashboardFilter, type Tile, type TileDrill, type TileRender } from "../api";
 import { effectiveTheme, useApp, useLoad } from "../app-state";
-import { CrossFilterChip, FilterBar, FilterEditor, filterQuery, pickedParams, readCross, withoutCross } from "../components/DashboardFilters";
+import { CrossFilterChip, FilterBar, FilterEditor, crossValueLabel, drilledParams, filterQuery, pickedParams, readCross, withoutCross } from "../components/DashboardFilters";
 import { Note } from "../components/Note";
 import ShareDialog from "../components/ShareDialog";
 import { copyImage, imageName, saveBlob, svgToPng } from "../image";
@@ -21,11 +21,13 @@ const chartIdsOf = (layout: Tile[]): string[] => layout.flatMap((t) => (t.chart_
 /** Up to this many marks become keyboard stops; a denser chart is left to the dashboard filters. */
 const MAX_FOCUSABLE_MARKS = 60;
 
-function TileChart({ dashboardId, id, name, theme, query, live, highlight, onPick }: Readonly<{
+function TileChart({ dashboardId, id, name, theme, query, live, highlight, onPick, onDrill }: Readonly<{
   dashboardId: string; id: string; name: string; theme: string; query: string; live: boolean;
   /** Values selected by clicking this tile: shown highlighted, the rest dimmed. */
   highlight?: string[];
   onPick?: (pick: Pick) => void;
+  /** Set this tile's drill path (a click on a chart with levels left below takes it one down). */
+  onDrill?: (path: string[]) => void;
 }>) {
   const { toast } = useApp();
   const [svg, setSvg] = useState<string | null>(null);
@@ -35,6 +37,7 @@ function TileChart({ dashboardId, id, name, theme, query, live, highlight, onPic
   const renderKey = `${dashboardId}|${id}|${theme}|${live ? query : ""}|${live}`;
   const [skipped, setSkipped] = useState<string[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
+  const [drill, setDrill] = useState<TileDrill | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -44,11 +47,12 @@ function TileChart({ dashboardId, id, name, theme, query, live, highlight, onPic
     setErr(null);
     if (live) {
       get<TileRender>(`/api/v1/dashboards/${dashboardId}/charts/${id}/render?theme=${theme}${query}`)
-        .then((r) => { if (current) { setSvg(r.svg); setRenderedFor(renderKey); setSkipped(r.skipped); setWarnings(r.warnings ?? []); } })
+        .then((r) => { if (current) { setSvg(r.svg); setRenderedFor(renderKey); setSkipped(r.skipped); setWarnings(r.warnings ?? []); setDrill(r.drill ?? null); } })
         .catch((e) => { if (current) setErr(e.message); });
     } else {
       setSkipped([]);
       setWarnings([]);
+      setDrill(null);
       getText(`/api/v1/charts/${id}/render?theme=${theme}`)
         .then((svg) => { if (current) { setSvg(svg); setRenderedFor(renderKey); } })
         .catch((e) => { if (current) setErr(e.message); });
@@ -65,24 +69,40 @@ function TileChart({ dashboardId, id, name, theme, query, live, highlight, onPic
     const marks = [...el.querySelectorAll<SVGElement>(".pick")];
     // Marks act as toggle buttons: reachable with Tab, announced with their tooltip text.
     const focusable = !!onPick && marks.length <= MAX_FOCUSABLE_MARKS;
+    // Above the deepest drill level a mark drills down (an action); at the bottom it toggles a filter.
+    const below = drill && drill.path.length < drill.levels.length - 1 ? drill.levels[drill.path.length + 1].field : null;
     el.classList.toggle("picking", picking);
     for (const m of marks) {
       const picked = picking && !!highlight?.includes(m.dataset.pick ?? "");
       m.classList.toggle("picked", picked);
       if (focusable) {
+        const name = m.querySelector("title")?.textContent ?? m.dataset.pick;
         m.setAttribute("tabindex", "0");
         m.setAttribute("role", "button");
-        m.setAttribute("aria-pressed", String(picked));
-        m.setAttribute("aria-label", `${m.querySelector("title")?.textContent ?? m.dataset.pick}. Filter the other charts`);
+        if (below) {
+          m.removeAttribute("aria-pressed");
+          m.setAttribute("aria-label", `${name}. Show ${below}`);
+        } else {
+          m.setAttribute("aria-pressed", String(picked));
+          m.setAttribute("aria-label", `${name}. Filter the other charts`);
+        }
       }
     }
-  }, [svg, highlight, onPick]);
+  }, [svg, highlight, onPick, drill]);
 
   const pick = (target: EventTarget, additive: boolean): boolean => {
+    // While a new render loads, the marks on screen belong to the previous one: ignore them,
+    // or a click would act on a drill level or selection that is no longer current.
+    if (renderedFor !== renderKey) return false;
     const mark = (target as Element).closest?.<SVGElement>(".pick");
     const root = box.current?.querySelector<SVGElement>("svg[data-pick-field]");
     const value = mark?.dataset.pick;
     const field = root?.dataset.pickField;
+    // While there is a level below, a click drills down; at the bottom it filters as usual.
+    if (onDrill && drill && value && drill.path.length < drill.levels.length - 1) {
+      onDrill([...drill.path, value]);
+      return true;
+    }
     if (!onPick || !value || !field) return false;
     onPick({ field, grain: root?.dataset.pickGrain ?? null, value, additive });
     return true;
@@ -98,6 +118,24 @@ function TileChart({ dashboardId, id, name, theme, query, live, highlight, onPic
     <>
       {warnings.map((w) => <p key={w} className="tile-note tile-warning" role="note"><AlertTriangle size={12} aria-hidden /> {w}</p>)}
       {skipped.length > 0 && <p className="tile-note">Not filtered by {skipped.join(", ")}: this chart's data has no such field.</p>}
+      {drill && drill.path.length > 0 && (
+        <nav className="drill-trail" aria-label={`${name} drill path`}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => onDrill?.([])} disabled={!onDrill}>All · {drill.levels[0].field}</button>
+          {drill.path.map((v, i) => {
+            const label = crossValueLabel(v, drill.levels[i].grain);
+            const last = i === drill.path.length - 1;
+            return (
+              <Fragment key={`${i}:${v}`}>
+                <ChevronRight size={12} aria-hidden className="muted" />
+                {last
+                  ? <span aria-current="location" className="drill-here">{label}</span>
+                  : <button type="button" className="btn btn-ghost btn-sm" onClick={() => onDrill?.(drill.path.slice(0, i + 1))} disabled={!onDrill}>{label}</button>}
+              </Fragment>
+            );
+          })}
+          <span className="muted small">· by {drill.levels[drill.path.length].field}</span>
+        </nav>
+      )}
       {svg && (
         <div className="tile-actions">
           <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label={`Download ${name} as PNG`} title={ready ? "Download as PNG (as filtered)" : "Updating…"} disabled={!ready}
@@ -290,7 +328,9 @@ export default function DashboardView() {
                     query={tileQuery(chartId)}
                     live={!edit && data.layout.some((x) => x.chart_id === chartId)}
                     highlight={cross?.source === chartId ? cross.values : undefined}
-                    onPick={edit ? undefined : (pick) => setParams(pickedParams(params, { chartId, ...pick }))} />
+                    onPick={edit ? undefined : (pick) => setParams(pickedParams(params, { chartId, ...pick }))}
+                    // Moving through the drill path drops a click selection this tile made at another level.
+                    onDrill={edit ? undefined : (path) => setParams(drilledParams(cross?.source === chartId ? withoutCross(params) : params, chartId, path))} />
                 </div>
               </div>
             );

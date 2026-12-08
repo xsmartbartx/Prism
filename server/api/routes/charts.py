@@ -24,6 +24,7 @@ from server.services.dashboard_filters import (
     parse_cross_filter,
     parse_selections,
 )
+from server.services.drill import drill_levels, parse_drill
 from server.services.queries import jsonable_rows
 
 router = APIRouter(prefix="/api/v1", tags=["charts"])
@@ -359,14 +360,24 @@ def render_dashboard_chart(
         if cross is not None and source != chart_id:
             selections.append(cross)
         r = svc.artifacts.render_chart(
-            s, a, chart, theme=theme, width=width, height=height, selections=selections
+            s, a, chart, theme=theme, width=width, height=height, selections=selections,
+            drill=parse_drill(items, chart_id),
         )
         warnings = _health_notes(s, chart.dataset_id)
+        q, v = parse_specs(chart.query_spec, chart.view_spec)
+        levels = drill_levels(q, v)
     return {
         "svg": r.svg,
         "applied": list(r.applied),
         "skipped": list(r.skipped),
         "warnings": warnings,
+        # The chart's drill path: its levels (field, time grain) and the values taken so far.
+        "drill": {
+            "levels": [{"field": f, "grain": g} for f, g in levels],
+            "path": list(r.drill_path),
+        }
+        if levels
+        else None,
     }
 
 
@@ -422,7 +433,10 @@ def export_dashboard(
             seen.add(chart_id)
             chart = svc.artifacts.get_chart(s, a, chart_id)
             sels = [*selections, *([cross] if cross is not None and source != chart_id else [])]
-            r = svc.artifacts.render_chart(s, a, chart, selections=sels)
+            path = parse_drill(items, chart_id)
+            r = svc.artifacts.render_chart(s, a, chart, selections=sels, drill=path)
+            if r.drill_path:
+                notes.append((chart.name, "Drilled into " + " › ".join(r.drill_path)))
             sheets.append((chart.name, list(r.outcome.result.columns), list(r.outcome.result.rows)))
             if r.skipped:
                 notes.append((chart.name, "Not filtered by " + ", ".join(r.skipped)))
