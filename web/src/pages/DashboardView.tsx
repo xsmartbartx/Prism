@@ -69,20 +69,31 @@ function TileChart({ dashboardId, id, name, theme, query, live, highlight, onPic
     const marks = [...el.querySelectorAll<SVGElement>(".pick")];
     // Marks act as toggle buttons: reachable with Tab, announced with their tooltip text.
     const focusable = !!onPick && marks.length <= MAX_FOCUSABLE_MARKS;
+    // Above the deepest drill level a mark drills down (an action); at the bottom it toggles a filter.
+    const below = drill && drill.path.length < drill.levels.length - 1 ? drill.levels[drill.path.length + 1].field : null;
     el.classList.toggle("picking", picking);
     for (const m of marks) {
       const picked = picking && !!highlight?.includes(m.dataset.pick ?? "");
       m.classList.toggle("picked", picked);
       if (focusable) {
+        const name = m.querySelector("title")?.textContent ?? m.dataset.pick;
         m.setAttribute("tabindex", "0");
         m.setAttribute("role", "button");
-        m.setAttribute("aria-pressed", String(picked));
-        m.setAttribute("aria-label", `${m.querySelector("title")?.textContent ?? m.dataset.pick}. Filter the other charts`);
+        if (below) {
+          m.removeAttribute("aria-pressed");
+          m.setAttribute("aria-label", `${name}. Show ${below}`);
+        } else {
+          m.setAttribute("aria-pressed", String(picked));
+          m.setAttribute("aria-label", `${name}. Filter the other charts`);
+        }
       }
     }
-  }, [svg, highlight, onPick]);
+  }, [svg, highlight, onPick, drill]);
 
   const pick = (target: EventTarget, additive: boolean): boolean => {
+    // While a new render loads, the marks on screen belong to the previous one: ignore them,
+    // or a click would act on a drill level or selection that is no longer current.
+    if (renderedFor !== renderKey) return false;
     const mark = (target as Element).closest?.<SVGElement>(".pick");
     const root = box.current?.querySelector<SVGElement>("svg[data-pick-field]");
     const value = mark?.dataset.pick;

@@ -214,7 +214,7 @@ class ArtifactService:
             raise BadRequest("; ".join(kpi_errors))
         if view.drill:
             types = dataset_types(ds, self.queries.current_version(s, ds))
-            if drill_problems := drill_errors(view, types):
+            if drill_problems := drill_errors(view, query, types):
                 raise BadRequest("; ".join(drill_problems))
         outcome = self.queries.run(s, actor, ds, query)
         errors = validate_view(view, list(outcome.result.columns))
@@ -344,15 +344,14 @@ class ArtifactService:
         q, v = parse_specs(chart.query_spec, chart.view_spec)
         applied: list[str] = []
         skipped: list[str] = []
-        steps: list[Selection] = []
         path: list[str] = []
-        if drill:
-            q, v, steps, path = apply_drill(q, v, drill)
-        if selections or steps:
+        if drill or selections:
             types = dataset_types(ds, self.queries.current_version(s, ds))
-            # Drill steps are the chart's own narrowing, not dashboard filters to report.
-            q, _, _ = apply_selections(q, types, steps)
-            q, applied, skipped = apply_selections(q, types, selections or [])
+            if drill:
+                # The chart's own narrowing: typed filters, not dashboard filters to report.
+                q, v, path = apply_drill(q, v, drill, types)
+            if selections:
+                q, applied, skipped = apply_selections(q, types, selections)
         overrides: dict[str, Any] = {}
         if theme in ("light", "dark"):
             overrides["theme"] = theme

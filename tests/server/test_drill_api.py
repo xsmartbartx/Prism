@@ -47,6 +47,13 @@ def test_drill_down_a_tile(client: TestClient) -> None:
     rows = list(book["By region"].iter_rows(values_only=True))
     assert rows[0][0] == "Order Date" and len(rows) == 3  # header + January + March
 
-    bad = {**chart, "view": {**chart["view"], "drill": [{"field": "Nope"}]}}
-    r = client.post("/api/v1/charts", headers=H, json=bad)
-    assert r.status_code == 400 and "does not have" in r.text, r.text
+    for drill, message in (([{"field": "Nope"}], "does not have"), ([{"field": "Revenue"}], "is the chart's value")):
+        bad = {**chart, "view": {**chart["view"], "drill": drill}}
+        r = client.post("/api/v1/charts", headers=H, json=bad)
+        assert r.status_code == 400 and message in r.text, r.text
+    raw = {**chart, "query": {"columns": ["Region", "Revenue"]}}
+    r = client.post("/api/v1/charts", headers=H, json=raw)
+    assert r.status_code == 400 and "groups by its x axis" in r.text, r.text
+
+    # An empty step in a hand-edited link ends the path; the next value does not slide up a level.
+    assert tile(f"?dr={cid}:&dr={cid}:EU")["drill"]["path"] == []
