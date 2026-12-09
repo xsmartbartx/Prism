@@ -12,14 +12,25 @@ from server import __version__
 from server.api.deps import Principal, principal, services
 from server.container import Services
 from server.db.models import Setting
-from server.errors import Forbidden
-from server.services import audit, licensing
+from server.errors import BadRequest, Forbidden
+from server.services import audit, email, licensing
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 
 
 class LicenseIn(BaseModel):
     key: str = Field(min_length=10, max_length=8192)
+
+
+class EmailIn(BaseModel):
+    host: str = Field(max_length=253)
+    port: int = 587
+    security: str = Field(default="starttls", max_length=10)
+    username: str = Field(default="", max_length=254)
+    # None keeps the stored password; "" removes it.
+    password: str | None = Field(default=None, max_length=1000)
+    sender: str = Field(max_length=254)
+    sender_name: str = Field(default="Prism", max_length=80)
 
 
 def _require_superadmin(p: Principal) -> None:
@@ -97,3 +108,87 @@ def instance(
         "base_url": svc.settings.base_url,
         "max_upload_mb": svc.settings.max_upload_mb,
     }
+
+
+# ---------------------------------------------------------------------------
+# Email (SMTP)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/email")
+def get_email(
+    p: Principal = Depends(principal), svc: Services = Depends(services)
+) -> dict[str, Any]:
+    _require_superadmin(p)
+    with svc.db.transaction() as s:
+        return email.public_settings(s)
+
+
+@router.put("/email")
+def put_email(
+    body: EmailIn, p: Principal = Depends(principal), svc: Services = Depends(services)
+) -> dict[str, Any]:
+    _require_superadmin(p)
+    with svc.db.transaction() as s:
+        try:
+            out = email.save_settings(s, body.model_dump(), svc.secret_key)
+        except email.EmailError as exc:
+            raise BadRequest(str(exc)) from exc
+        audit.record(
+            s,
+            p.actor,
+            "settings.email",
+            target_type="settings",
+            target_id="smtp",
+            description=f"Mail is sent through {out['host']}:{out['port']} as {out['sender']}",
+            details={k: out[k] for k in ("host", "port", "security", "sender", "username")},
+        )
+        return out
+
+
+@router.delete("/email", status_code=204)
+def delete_email(p: Principal = Depends(principal), svc: Services = Depends(services)) -> None:
+    _require_superadmin(p)
+    with svc.db.transaction() as s:
+        email.clear_settings(s)
+        audit.record(
+            s,
+            p.actor,
+            "settings.email",
+            target_type="settings",
+            target_id="smtp",
+            description="Mail settings removed; nothing is emailed",
+        )
+
+
+@router.post("/email/test")
+def test_email(
+    p: Principal = Depends(principal), svc: Services = Depends(services)
+) -> dict[str, Any]:
+    """Send a test message to the signed-in owner, through the saved settings."""
+    _require_superadmin(p)
+    with svc.db.transaction() as s:
+        cfg = email.load(s, svc.secret_key)
+    if cfg is None:
+        raise BadRequest("Save the mail settings first")
+    msg = email.message(
+        cfg,
+        [p.user.email],
+        "Prism test message",
+        f"This is a test message from Prism at {svc.settings.base_url}.\n\n"
+        "If you can read it, Prism can send email: invitations go out by mail.\n",
+    )
+    try:
+        email.send(cfg, msg)
+    except email.EmailError as exc:
+        raise BadRequest(str(exc)) from exc
+    with svc.db.transaction() as s:
+        audit.record(
+            s,
+            p.actor,
+            "email.test",
+            target_type="settings",
+            target_id="smtp",
+            description=f"Sent a test message to {p.user.email}",
+        )
+    return {"sent": True, "to": p.user.email}

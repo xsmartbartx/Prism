@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import html
+import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -14,8 +16,10 @@ from server.api.serializers import apikey_out, invite_out, user_out, workspace_o
 from server.container import Services
 from server.db.models import ApiKey, Invite, Membership, Role, User, Workspace
 from server.errors import BadRequest, NotFound
-from server.services import audit
+from server.services import audit, email
 from server.services.auth import slugify
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/workspace", tags=["workspace"])
 
@@ -216,7 +220,48 @@ def invite(
         issued = svc.auth.create_invite(s, p.actor, body.email, body.role)
         inv = s.get(Invite, issued.record_id)
         assert inv is not None
-        return {**invite_out(inv), "link": _link(svc, issued.secret)}
+        out = {**invite_out(inv), "link": _link(svc, issued.secret)}
+        ws = s.get(Workspace, p.actor.workspace_id)
+        workspace = ws.name if ws else ""
+    # The invitation is saved: from here on nothing may lose its link. If mail is off or fails,
+    # the link is returned to copy and send by hand, with the reason.
+    try:
+        with svc.db.transaction() as s:
+            cfg = email.load(s, svc.secret_key)
+        if cfg is None:
+            return {**out, "emailed": False}
+        email.send(cfg, _invite_message(cfg, out, inviter=p.user.name, workspace=workspace))
+    except email.EmailError as exc:
+        return {**out, "emailed": False, "email_error": str(exc)}
+    except Exception:  # an unexpected mail failure must not cost the invitation its link
+        log.exception("Invitation email failed")
+        return {**out, "emailed": False, "email_error": "The email could not be sent"}
+    return {**out, "emailed": True}
+
+
+def _invite_message(
+    cfg: email.SmtpSettings, inv: dict[str, Any], *, inviter: str, workspace: str
+) -> Any:
+    at = inv.get("expires_at")
+    expires = f"{at.day} {at:%B %Y}" if at else ""
+    role = str(inv["role"].value if hasattr(inv["role"], "value") else inv["role"])
+    text = (
+        f"{inviter} invited you to join {workspace} on Prism as {role}.\n\n"
+        f"Accept the invitation: {inv['link']}\n\n"
+        + (f"The link works once and expires on {expires}.\n" if expires else "")
+        + "If you did not expect this, you can ignore this message.\n"
+    )
+    h = html.escape
+    page = (
+        f"<p>{h(inviter)} invited you to join <strong>{h(workspace)}</strong>"
+        f" on Prism as {h(role)}.</p>"
+        f'<p><a href="{h(inv["link"], quote=True)}">Accept the invitation</a></p>'
+        + (f"<p>The link works once and expires on {h(expires)}.</p>" if expires else "")
+        + "<p>If you did not expect this, you can ignore this message.</p>"
+    )
+    return email.message(
+        cfg, [inv["email"]], f"{inviter} invited you to {workspace} on Prism", text, page
+    )
 
 
 @router.delete("/invites/{invite_id}", status_code=204)
