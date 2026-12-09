@@ -71,3 +71,32 @@ def test_invitations_by_email(client: TestClient, outbox: list[Any]) -> None:
     r = client.post("/api/v1/workspace/invites", headers=H, json={"email": "di@acme.test", "role": "viewer"})
     assert r.status_code == 201 and r.json()["emailed"] is False and "link" in r.json()
     assert "Could not connect" in r.json()["email_error"]
+
+
+def test_invitations_survive_any_mail_failure(
+    client: TestClient, outbox: list[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    setup_admin(client)
+    client.put("/api/v1/admin/email", headers=H, json=SETTINGS)
+
+    # The stored password cannot be decrypted (the instance key changed).
+    def unreadable(token: str, key: str) -> str:
+        raise email.SecretUnavailable("gone")
+
+    readable = email.unseal
+    monkeypatch.setattr(email, "unseal", unreadable)
+    r = client.post("/api/v1/workspace/invites", headers=H, json={"email": "ed@acme.test", "role": "viewer"})
+    assert r.status_code == 201 and r.json()["emailed"] is False and "link" in r.json(), r.text
+    assert "can no longer be read" in r.json()["email_error"]
+    monkeypatch.setattr(email, "unseal", readable)
+
+    # Something unexpected inside the mail code.
+    def broken(*a: Any, **k: Any) -> None:
+        raise ValueError("boom")
+
+    monkeypatch.setattr(email, "send", broken)
+    r = client.post("/api/v1/workspace/invites", headers=H, json={"email": "fay@acme.test", "role": "viewer"})
+    assert r.status_code == 201 and r.json()["emailed"] is False and "link" in r.json(), r.text
+    assert r.json()["email_error"] == "The email could not be sent"
+    pending = [i["email"] for i in client.get("/api/v1/workspace/invites").json()]
+    assert {"ed@acme.test", "fay@acme.test"} <= set(pending)

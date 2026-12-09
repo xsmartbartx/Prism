@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -17,6 +18,8 @@ from server.db.models import ApiKey, Invite, Membership, Role, User, Workspace
 from server.errors import BadRequest, NotFound
 from server.services import audit, email
 from server.services.auth import slugify
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/workspace", tags=["workspace"])
 
@@ -218,17 +221,21 @@ def invite(
         inv = s.get(Invite, issued.record_id)
         assert inv is not None
         out = {**invite_out(inv), "link": _link(svc, issued.secret)}
-        cfg = email.load(s, svc.secret_key)
         ws = s.get(Workspace, p.actor.workspace_id)
-    if cfg is None:
-        return {**out, "emailed": False}
-    # The invitation stands either way: if mail fails, the link can still be copied and sent.
+        workspace = ws.name if ws else ""
+    # The invitation is saved: from here on nothing may lose its link. If mail is off or fails,
+    # the link is returned to copy and send by hand, with the reason.
     try:
-        email.send(
-            cfg, _invite_message(cfg, out, inviter=p.user.name, workspace=ws.name if ws else "")
-        )
+        with svc.db.transaction() as s:
+            cfg = email.load(s, svc.secret_key)
+        if cfg is None:
+            return {**out, "emailed": False}
+        email.send(cfg, _invite_message(cfg, out, inviter=p.user.name, workspace=workspace))
     except email.EmailError as exc:
         return {**out, "emailed": False, "email_error": str(exc)}
+    except Exception:  # an unexpected mail failure must not cost the invitation its link
+        log.exception("Invitation email failed")
+        return {**out, "emailed": False, "email_error": "The email could not be sent"}
     return {**out, "emailed": True}
 
 

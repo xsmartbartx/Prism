@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from data.connectors.link import LinkError
 from server.services import email
 from server.services.email import EmailError, SmtpSettings, message, send
 
@@ -98,8 +99,17 @@ def test_pinned_connections_use_the_checked_address(monkeypatch: pytest.MonkeyPa
 
     monkeypatch.setattr(email.socket, "create_connection", fake_create_connection)
     with pytest.raises(OSError):
-        email._PinnedSMTP("10.9.8.7", timeout=1).connect("smtp.example.com", 587)
+        email._PinnedSMTP("10.9.8.7", host="smtp.example.com", port=587, timeout=1)
     assert seen == [("10.9.8.7", 587)]  # never the name, which could resolve elsewhere by now
+
+
+def test_a_name_that_does_not_resolve() -> None:
+    def resolver(host: str, port: int) -> list[str]:
+        raise LinkError(f"Could not find the server {host}")
+
+    with pytest.raises(EmailError, match="could not be found"):
+        send(CFG, message(CFG, ["a@b.example"], "Hi", "x"), resolver=resolver,
+             connect=lambda c, a: FakeSMTP())
 
 
 class FakeSession:
@@ -133,5 +143,8 @@ def test_settings_are_checked_and_the_password_sealed() -> None:
                        ({"sender_name": "A\nBcc: x"}, "not valid")):
         with pytest.raises(EmailError, match=words):
             email.save_settings(s, {**good, **bad}, key)  # type: ignore[arg-type]
+    email.save_settings(s, good, key)  # type: ignore[arg-type]
+    with pytest.raises(EmailError, match="can no longer be read"):  # the instance key changed
+        email.load(s, "z" * 32)  # type: ignore[arg-type]
     email.clear_settings(s)  # type: ignore[arg-type]
     assert email.load(s, key) is None  # type: ignore[arg-type]

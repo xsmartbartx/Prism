@@ -27,9 +27,9 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from core.errors import PrismError
-from data.connectors.link import address_problem, system_resolver
+from data.connectors.link import LinkError, address_problem, system_resolver
 from server.db.models import Setting
-from server.services.secrets import seal, unseal
+from server.services.secrets import SecretUnavailable, seal, unseal
 
 KEY = "smtp"
 SECURITY = ("starttls", "ssl", "none")
@@ -136,12 +136,19 @@ def load(s: Session, secret_key: str) -> SmtpSettings | None:
     v = _stored(s)
     if not v.get("host"):
         return None
+    try:
+        password = unseal(v["password"], secret_key) if v.get("password") else ""
+    except SecretUnavailable as exc:
+        raise EmailError(
+            "The stored mail password can no longer be read (the server's secret key changed); "
+            "enter it again under Settings → Email"
+        ) from exc
     return SmtpSettings(
         host=v["host"],
         port=int(v["port"]),
         security=v["security"],
         username=v.get("username", ""),
-        password=unseal(v["password"], secret_key) if v.get("password") else "",
+        password=password,
         sender=v["sender"],
         sender_name=v.get("sender_name", "Prism"),
     )
@@ -151,7 +158,7 @@ def _address(host: str, port: int, resolver: Resolver) -> str:
     """The one address to connect to: every address the name resolves to must be allowed."""
     try:
         addresses = resolver(host, port)
-    except OSError as exc:
+    except (OSError, LinkError) as exc:
         raise EmailError(f"The mail server {host} could not be found") from exc
     if not addresses:
         raise EmailError(f"The mail server {host} could not be found")
@@ -186,13 +193,15 @@ class _PinnedSMTPSSL(smtplib.SMTP_SSL):
 
 
 def _connect(cfg: SmtpSettings, address: str) -> smtplib.SMTP:
+    """Connect to the checked address. The host name goes to the constructor, which keeps it
+    (``_host``) for EHLO and for verifying the certificate in STARTTLS or implicit TLS:
+    calling connect() later would leave it empty and STARTTLS would fail."""
     context = ssl.create_default_context()
     if cfg.security == "ssl":
-        smtp: smtplib.SMTP = _PinnedSMTPSSL(address, context=context, timeout=TIMEOUT)
-        smtp.connect(cfg.host, cfg.port)
-        return smtp
-    smtp = _PinnedSMTP(address, timeout=TIMEOUT)
-    smtp.connect(cfg.host, cfg.port)
+        return _PinnedSMTPSSL(
+            address, host=cfg.host, port=cfg.port, context=context, timeout=TIMEOUT
+        )
+    smtp = _PinnedSMTP(address, host=cfg.host, port=cfg.port, timeout=TIMEOUT)
     if cfg.security == "starttls":
         smtp.starttls(context=context)
     return smtp
@@ -234,6 +243,10 @@ def send(
         finally:
             with contextlib.suppress(smtplib.SMTPException, OSError):
                 smtp.quit()
+    except UnicodeError as exc:
+        raise EmailError(
+            "The user name or password has characters the mail server cannot accept"
+        ) from exc
     except smtplib.SMTPAuthenticationError as exc:
         raise EmailError("The mail server refused the user name or password") from exc
     except smtplib.SMTPRecipientsRefused as exc:

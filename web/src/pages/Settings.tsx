@@ -120,6 +120,19 @@ function EmailSettings() {
       setBusy(false);
     }
   };
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await del("/api/v1/admin/email");
+      setForm(null);
+      void cfg.reload();
+      toast("Mail settings removed");
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <div className="card card-pad stack">
       <div className="row-between"><h2>Email</h2><span className={`badge ${cfg.data.configured ? "badge-success" : ""}`}>{cfg.data.configured ? "sending" : "off"}</span></div>
@@ -144,7 +157,7 @@ function EmailSettings() {
       <div className="row">
         <button className="btn btn-primary" onClick={save} disabled={busy || !f.host || !f.sender}>Save</button>
         <button className="btn" onClick={test} disabled={busy || !cfg.data.configured || form !== null} title={form !== null ? "Save first" : "Send a test message to you"}>Send test email</button>
-        {cfg.data.configured && <button className="btn btn-ghost" disabled={busy} onClick={async () => { await del("/api/v1/admin/email"); setForm(null); void cfg.reload(); toast("Mail settings removed"); }}>Remove</button>}
+        {cfg.data.configured && <button className="btn btn-ghost" disabled={busy} onClick={remove}>Remove</button>}
       </div>
     </div>
   );
@@ -267,15 +280,21 @@ function InviteModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
   const { toast } = useApp();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("viewer");
+  // Sending the email can take a few seconds; a second click would invite and email twice.
+  const [sending, setSending] = useState(false);
   const submit = async () => {
+    if (sending) return;
+    setSending(true);
     try {
       onCreated(await post<Invite>("/api/v1/workspace/invites", { email, role }));
     } catch (e) {
       toast((e as Error).message, "error");
+    } finally {
+      setSending(false);
     }
   };
   return (
-    <Modal title="Invite a member" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={submit} disabled={!email}>Invite</button></>}>
+    <Modal title="Invite a member" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={submit} disabled={!email || sending} aria-busy={sending}>{sending ? "Inviting…" : "Invite"}</button></>}>
       <label className="field">Email<input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
       <label className="field">Role<span className="hint">{ROLE_HELP[role]}</span>
         <select className="input" value={role} onChange={(e) => setRole(e.target.value as Role)}>{ROLES.map((r) => <option key={r} value={r}>{r}</option>)}</select>
