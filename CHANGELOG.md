@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.18.0 — 2026-12-10
 
 - Email: the instance owner can set an SMTP server under **Settings → Email** (host, port, STARTTLS / SSL/TLS / none, user name, password, From address and name), check it with **Send test email**, and remove it. Invitations are then emailed to the person, with the link still shown to copy; if sending fails, the invitation stands and the reason is shown. The password is encrypted at rest with the instance key. Before connecting, Prism checks the server's address, as it does for link imports: loopback, link-local (cloud metadata) and multicast addresses are refused, private networks are allowed for internal relays, and the connection is pinned to the checked address with TLS verified for the host name. Settings changes and test messages are audited. This is the groundwork for scheduled reports by email.
 
