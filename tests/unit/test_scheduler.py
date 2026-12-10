@@ -1,4 +1,5 @@
-"""The scheduler thread calls run_due until stopped and survives a failing round."""
+"""The scheduler thread runs refreshes and emailed reports until stopped, and survives a
+failing round."""
 
 from __future__ import annotations
 
@@ -22,10 +23,17 @@ def test_runs_rounds_and_stops(monkeypatch: pytest.MonkeyPatch) -> None:
         second.set()
         return 0
 
-    monkeypatch.setattr(scheduler_module, "run_due", fake_run_due)
+    reported = threading.Event()
+
+    def fake_reports(svc: Any) -> int:
+        reported.set()  # a failing refresh round does not keep reports from running
+        return 0
+
+    monkeypatch.setattr(scheduler_module.links, "run_due", fake_run_due)
+    monkeypatch.setattr(scheduler_module.reports, "run_due", fake_reports)
     sched = Scheduler(svc=object(), interval_s=0.01)
     sched.start()
-    assert second.wait(5)
+    assert second.wait(5) and reported.wait(5)
     sched.stop()
     assert sched._thread is not None and not sched._thread.is_alive()
 
@@ -40,7 +48,9 @@ def test_no_new_round_starts_after_stop(monkeypatch: pytest.MonkeyPatch) -> None
         release.wait(5)
         return 1  # "more work is due", which would normally start another batch
 
-    monkeypatch.setattr(scheduler_module, "run_due", busy_run_due)
+    reports: list[int] = []
+    monkeypatch.setattr(scheduler_module.links, "run_due", busy_run_due)
+    monkeypatch.setattr(scheduler_module.reports, "run_due", lambda svc: reports.append(1) or 0)
     sched = Scheduler(svc=object(), interval_s=0.01)
     sched.start()
     assert entered.wait(5)
@@ -49,7 +59,7 @@ def test_no_new_round_starts_after_stop(monkeypatch: pytest.MonkeyPatch) -> None
     assert sched._thread is not None
     sched._thread.join(5)
     assert not sched._thread.is_alive()
-    assert len(calls) == 1
+    assert len(calls) == 1 and reports == []  # nothing new starts once stopped
 
 
 def test_stop_before_start_is_harmless() -> None:

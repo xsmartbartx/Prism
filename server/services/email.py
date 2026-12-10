@@ -18,7 +18,7 @@ import re
 import smtplib
 import socket
 import ssl
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
@@ -208,9 +208,17 @@ def _connect(cfg: SmtpSettings, address: str) -> smtplib.SMTP:
 
 
 def message(
-    cfg: SmtpSettings, to: list[str], subject: str, text: str, html: str | None = None
+    cfg: SmtpSettings,
+    to: list[str],
+    subject: str,
+    text: str,
+    html: str | None = None,
+    *,
+    attachments: Sequence[tuple[str, bytes, str]] = (),
 ) -> EmailMessage:
-    """A message from the configured sender (header values with line breaks are refused)."""
+    """A message from the configured sender (header values with line breaks are refused).
+
+    ``attachments`` are (file name, content, MIME type) triples."""
     msg = EmailMessage()
     try:
         msg["From"] = formataddr((cfg.sender_name, cfg.sender))
@@ -222,6 +230,9 @@ def message(
     msg.set_content(text)
     if html:
         msg.add_alternative(html, subtype="html")
+    for filename, content, mime in attachments:
+        maintype, _, subtype = mime.partition("/")
+        msg.add_attachment(content, maintype=maintype, subtype=subtype, filename=filename)
     return msg
 
 

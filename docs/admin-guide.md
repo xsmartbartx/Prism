@@ -39,6 +39,8 @@ Prism can send email through an SMTP server: your email provider's (Postmark, Se
 
 With email set up, **Members → Invite** emails the invitation link to the person; the link is still shown, in case the message does not arrive. If sending fails, the invitation is kept and the reason is shown.
 
+Explorers and above can also have a dashboard **emailed on a schedule** (Pro and Business; see the user guide). The Prism process checks every 30 seconds for reports that are due, sends them with the access of the person who saved each one, and records every send and failure in the audit log (`report.send`, `report.failed`). A report pauses after five failures in a row, or when its owner can no longer explore the workspace. Each recipient gets a separate message, from the address set here.
+
 Prism refuses mail servers on loopback, link-local (cloud metadata) and multicast addresses, and allows private networks, for an internal relay.
 
 ## Certification
@@ -61,10 +63,10 @@ Authors can import a dataset from an `https://` link or a PostgreSQL table and r
 
 | Variable | Default | Effect |
 |---|---|---|
-| `PRISM_LINK_IMPORTS` | `true` | `false` turns off importing and refreshing from links and databases (and the scheduler) |
+| `PRISM_LINK_IMPORTS` | `true` | `false` turns off importing and refreshing from links and databases (emailed reports still run) |
 | `PRISM_LINK_ALLOW_PRIVATE` | `false` | `true` lets links and database connections reach private network addresses, e.g. an intranet file server or an office database. Loopback and cloud metadata addresses stay refused |
 | `PRISM_LINK_TIMEOUT_S` | `60` | Time limit for one download, redirects included |
-| `PRISM_SCHEDULER` | `true` | `false` stops this process running scheduled refreshes (for example on a second replica sharing the database; schedules are leased, so running it on several is also safe) |
+| `PRISM_SCHEDULER` | `true` | `false` stops this process running scheduled refreshes and emailed reports (for example on a second replica sharing the database; both are leased, so running it on several is also safe) |
 
 Each failed refresh is in the audit log (`dataset.refresh_failed`, or `dataset.drift` when the columns changed). See [Security → Links](security.md#links) for how downloads are protected.
 

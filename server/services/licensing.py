@@ -81,7 +81,17 @@ PLANS: dict[str, Plan] = {
         UNLIMITED,
         UNLIMITED,
         500,
-        frozenset({"share", "embed", "api", "white_label", "audit_export", "scheduled_refresh"}),
+        frozenset(
+            {
+                "share",
+                "embed",
+                "api",
+                "white_label",
+                "audit_export",
+                "scheduled_refresh",
+                "email_reports",
+            }
+        ),
     ),
     "business": Plan(
         "business",
@@ -99,6 +109,7 @@ PLANS: dict[str, Plan] = {
                 "white_label",
                 "audit_export",
                 "scheduled_refresh",
+                "email_reports",
                 "priority_support",
             }
         ),
@@ -111,6 +122,7 @@ FEATURE_NAMES = {
     "white_label": "Removing Prism branding from shared pages",
     "audit_export": "Audit log export",
     "scheduled_refresh": "Scheduled refresh from links",
+    "email_reports": "Scheduled email reports",
 }
 
 
