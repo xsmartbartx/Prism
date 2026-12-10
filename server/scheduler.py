@@ -1,8 +1,8 @@
-"""Background thread that runs scheduled link refreshes.
+"""Background thread that runs scheduled link refreshes and emailed reports.
 
 Prism serves with one worker per process, so a thread is enough. Each round
-claims due links with a lease in the database (``server.services.links.run_due``),
-so several processes sharing a database never refresh the same link twice.
+claims due work with a lease in the database (``links.run_due``, ``reports.run_due``),
+so several processes sharing a database never refresh a link or send a report twice.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import logging
 import threading
 from typing import Any
 
-from server.services.links import run_due
+from server.services import links, reports
 
 log = logging.getLogger("prism.scheduler")
 
@@ -26,7 +26,9 @@ class Scheduler:
     def start(self) -> None:
         self._thread = threading.Thread(target=self._run, name="prism-scheduler", daemon=True)
         self._thread.start()
-        log.info("Scheduled refresh is on (checks every %.0f s)", self.interval_s)
+        log.info(
+            "Scheduler is on: refreshes and emailed reports (checks every %.0f s)", self.interval_s
+        )
 
     def stop(self, timeout: float = 10.0) -> None:
         self._stop.set()
@@ -35,10 +37,11 @@ class Scheduler:
 
     def _run(self) -> None:
         while not self._stop.wait(self.interval_s):
-            try:
-                # Work through a backlog in batches, but stop promptly on shutdown.
-                for _ in range(20):
-                    if self._stop.is_set() or not run_due(self.svc):
-                        break
-            except Exception:
-                log.exception("Scheduled refresh round failed")
+            for name, run_due in (("refresh", links.run_due), ("report", reports.run_due)):
+                try:
+                    # Work through a backlog in batches, but stop promptly on shutdown.
+                    for _ in range(20):
+                        if self._stop.is_set() or not run_due(self.svc):
+                            break
+                except Exception:
+                    log.exception("Scheduled %s round failed", name)

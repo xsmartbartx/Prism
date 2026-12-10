@@ -64,7 +64,8 @@ class Settings(BaseSettings):
     )
     link_timeout_s: float = Field(default=60.0, gt=0, le=600)
     scheduler: bool = Field(
-        default=True, description="Run scheduled link refreshes in this process."
+        default=True,
+        description="Run scheduled link refreshes and emailed reports in this process.",
     )
 
     license_key: str | None = Field(default=None, description="Signed license key (Pro/Business).")

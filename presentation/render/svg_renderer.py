@@ -125,6 +125,97 @@ class _Series:
     color: str
 
 
+@dataclass(frozen=True)
+class KpiFigures:
+    """What a KPI with a trend says: the latest period's value and its change (in words too)."""
+
+    grain: str
+    points: dict[date, float | None]
+    keys: list[date]
+    latest: date
+    head: str  # "Revenue · Oct 2026"
+    value_text: str  # "182,201" (or "–")
+    delta: str  # "▲ 12.4% vs Sep 2026 (162,100)", "No data for … to compare with", or ""
+    good: bool | None  # whether the change is good news (None: no change or no comparison)
+    sentence: str  # "Revenue: 182,201 in Oct 2026, up 12.4% from 162,100 in Sep 2026."
+
+
+def kpi_figures(spec: ViewSpec, rows: list[dict[str, Any]]) -> KpiFigures | None:
+    """The figures of a KPI with a date field (x) and a measure (y); None without data."""
+    xe = spec.encoding_for(EncodingChannel.X)
+    ye = spec.encoding_for(EncodingChannel.Y)
+    if xe is None or ye is None:
+        return None
+
+    def fmt(v: Any, s: ViewSpec = spec) -> str:
+        return format_number(v, s.number_format, locale=s.locale, currency=s.currency)
+
+    def cat(v: Any) -> str:
+        if isinstance(v, int) and not isinstance(v, bool):
+            return str(v)
+        return format_category(v, locale=spec.locale, time_grain=spec.time_grain)
+
+    grain = spec.time_grain or "day"
+    points: dict[date, float | None] = {}
+    for r in rows:
+        d = _as_date(r.get(xe.field))
+        if d is not None:
+            points[_period_start(d, grain)] = _num_or_none(r.get(ye.field))
+    if spec.as_of:  # leave out the period still in progress (and any after it)
+        current = _period_start(date.fromisoformat(spec.as_of), grain)
+        points = {d: v for d, v in points.items() if d < current}
+    if not points:
+        return None
+    keys = sorted(points)
+    latest = keys[-1]
+    value = points[latest]
+
+    def period(d: date) -> str:
+        text = cat(d)
+        return f"Week of {text}" if grain == "week" else text
+
+    name = (ye.label or None) or spec.title or ye.field
+    delta, good, said = "", None, ""
+    if spec.compare and value is not None:  # without a latest value, "–" says it all
+        ref = _shift_period(latest, grain, spec.compare)
+        prev = points.get(ref)
+        if prev is None:
+            delta = f"No data for {period(ref)} to compare with"
+            said = f"; there is no data for {period(ref)} to compare with"
+        else:
+            diff = value - prev
+            if diff == 0:
+                change = "No change"
+            elif spec.number_format == NumberFormat.PERCENT:
+                # A change of a percentage is told in percentage points, not a percent of it.
+                change = f"{abs(diff) * 100:.1f} pp"
+            elif prev != 0:
+                pct = spec.model_copy(update={"number_format": NumberFormat.PERCENT})
+                change = fmt(abs(diff) / abs(prev), pct)
+            else:
+                change = fmt(abs(diff))
+            arrow = "" if diff == 0 else ("▲ " if diff > 0 else "▼ ")
+            delta = f"{arrow}{change} vs {period(ref)} ({fmt(prev)})"
+            if diff != 0:
+                good = (diff > 0) == spec.higher_is_better
+                direction = "up" if diff > 0 else "down"
+                said = f", {direction} {change} from {fmt(prev)} in {period(ref)}"
+            else:
+                said = f", unchanged from {period(ref)}"
+    text = fmt(value) if value is not None else "–"
+    return KpiFigures(
+        grain=grain,
+        points=points,
+        keys=keys,
+        latest=latest,
+        head=f"{name} · {period(latest)}",
+        value_text=text,
+        delta=delta,
+        good=good,
+        sentence=f"{name}: {text} in {period(latest)}{said}.",
+    )
+
+
 class SvgRenderer:
     """Render a ViewSpec + result rows into a standalone SVG document."""
 
@@ -787,61 +878,16 @@ class SvgRenderer:
         ye: Encoding,
     ) -> str:
         """The latest period's value, its change against an earlier period, and the trend."""
-        grain = spec.time_grain or "day"
-        points: dict[date, float | None] = {}
-        for r in rows:
-            d = _as_date(r.get(xe.field))
-            if d is not None:
-                points[_period_start(d, grain)] = _num_or_none(r.get(ye.field))
-        if spec.as_of:  # leave out the period still in progress (and any after it)
-            current = _period_start(date.fromisoformat(spec.as_of), grain)
-            points = {d: v for d, v in points.items() if d < current}
-        if not points:
+        fig = kpi_figures(spec, rows)
+        if fig is None:
             return self._empty(spec, theme)
-        keys = sorted(points)
-        latest = keys[-1]
-        value = points[latest]
-
-        def period(d: date) -> str:
-            text = self._cat(spec, d)
-            return f"Week of {text}" if grain == "week" else text
-
-        name = (ye.label or None) or spec.title or ye.field
-        head = f"{name} · {period(latest)}"
-        delta, delta_fill, said = "", theme["muted"], ""
-        if spec.compare and value is not None:  # without a latest value, "–" says it all
-            ref = _shift_period(latest, grain, spec.compare)
-            prev = points.get(ref)
-            if prev is None:
-                delta = f"No data for {period(ref)} to compare with"
-                said = f"; there is no data for {period(ref)} to compare with"
-            else:
-                diff = value - prev
-                if diff == 0:
-                    change = "No change"
-                elif spec.number_format == NumberFormat.PERCENT:
-                    # A change of a percentage is told in percentage points, not a percent of it.
-                    change = f"{abs(diff) * 100:.1f} pp"
-                elif prev != 0:
-                    change = self._fmt(
-                        spec.model_copy(update={"number_format": NumberFormat.PERCENT}),
-                        abs(diff) / abs(prev),
-                    )
-                else:
-                    change = self._fmt(spec, abs(diff))
-                arrow = "" if diff == 0 else ("▲ " if diff > 0 else "▼ ")
-                delta = f"{arrow}{change} vs {period(ref)} ({self._fmt(spec, prev)})"
-                if diff != 0:
-                    good = (diff > 0) == spec.higher_is_better
-                    delta_fill = theme["good"] if good else theme["bad"]
-                    direction = "up" if diff > 0 else "down"
-                    said = f", {direction} {change} from {self._fmt(spec, prev)} in {period(ref)}"
-                else:
-                    said = f", unchanged from {period(ref)}"
-
+        grain, points, keys, latest = fig.grain, fig.points, fig.keys, fig.latest
+        head, delta, text = fig.head, fig.delta, fig.value_text
+        delta_fill = (
+            theme["muted"] if fig.good is None else theme["good"] if fig.good else theme["bad"]
+        )
         w, h = float(max(spec.width, 200)), float(max(spec.height, 100))
-        text = self._fmt(spec, value) if value is not None else "–"
-        desc = spec.description or f"{name}: {text} in {period(latest)}{said}."
+        desc = spec.description or fig.sentence
         out = self._open(spec.model_copy(update={"title": None, "description": desc}), w, h, theme)
         size = min(h * 0.3, (w - 32) / max(len(text) * 0.6, 1), 56)
         y_head = 24.0

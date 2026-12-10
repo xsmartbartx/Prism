@@ -219,6 +219,19 @@ On a dashboard, with the filters and click selections you want:
 - **Excel** downloads one workbook with a sheet per chart (its data as the chart shows it, filters applied) and an *About* sheet listing the dashboard, the time, who exported it, the filters, and any chart the filters could not apply to. Text that a spreadsheet could run as a formula is neutralised, as in every Prism export. Exports are recorded in the audit log.
 
 
+### Email a dashboard on a schedule
+
+**Email** on a dashboard sends it to a list of people every day, week or month (Pro and Business; the instance owner must have set up mail under *Settings → Email*). Choose:
+
+- **Subject** and **Recipients**: up to 20 addresses. Each person gets their own copy, so they do not see each other.
+- **Every** day, week (on a weekday) or month (on a day from 1 to 28, which every month has), **at** an hour in a **time zone**. *Every Monday at 08:00 (Europe/Warsaw)* stays at 08:00 when the clocks change.
+- **Filters**: **Use the filters shown now** takes the dashboard's current filter choices. A period such as *Last month* stays relative, so each email covers the month before it was sent. Without filters, each date filter's default period applies.
+- **Attach all the data as an Excel workbook**: the same workbook as **Excel** on the dashboard.
+
+The message shows each chart's figures as the dashboard shows them: a KPI's value and its change (*Revenue · Nov 2026: 182,201 · ▲ 12.4% vs Oct 2026*), a chart's first 10 rows in its number format, text tiles, and the notes a viewer would see (a failing data check, a filter that does not apply). A button opens the dashboard with the same filters.
+
+A report is sent with the access of the person who last saved it. If they leave the workspace or can no longer explore it, the report pauses rather than sending as them, until someone who can saves it again. **Preview** sends it to you now, without changing the schedule. The send button emails everyone at once. Each report shows when it last ran and why it failed, if it did. One refused address does not stop the others. After five failures in a row, the report pauses. Creating, changing, sending and removing reports are recorded in the audit log.
+
 ## Keyboard & accessibility
 
 All controls are reachable by keyboard; dialogs close with <kbd>Esc</kbd>. Charts include a text title and description for screen readers, every mark has a tooltip with its exact value, and colours come from a colour-blind-safe palette.

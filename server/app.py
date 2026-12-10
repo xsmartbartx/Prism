@@ -101,7 +101,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None) 
             )
         log.info("Prism %s ready on %s", __version__, settings.base_url)
         scheduler = None
-        if settings.scheduler and settings.link_imports and settings.env != "test":
+        if settings.scheduler and settings.env != "test":
             from server.scheduler import Scheduler
 
             scheduler = Scheduler(svc)
@@ -230,6 +230,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None) 
         datasets,
         imports,
         public,
+        reports,
         system,
         workspace,
     )
@@ -241,6 +242,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None) 
         imports.router,
         datasets.router,
         charts.router,
+        reports.router,
         admin.router,
         public.router,
     ):

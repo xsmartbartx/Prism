@@ -18,9 +18,9 @@ from server.errors import NotFound
 from server.services import audit
 from server.services.artifacts import parse_specs
 from server.services.context import Actor
+from server.services.dashboard_content import chart_notes, collect, workbook
 from server.services.dashboard_filters import (
     MAX_FILTERS,
-    PRESETS,
     parse_cross_filter,
     parse_selections,
 )
@@ -382,22 +382,7 @@ def render_dashboard_chart(
 
 
 def _health_notes(s: Any, dataset_id: str) -> list[str]:
-    """What a tile's viewers should know about its data (failing checks, a failed refresh)."""
-    from server.db.models import Dataset
-    from server.services.health import dataset_health, health_notes
-
-    ds = s.get(Dataset, dataset_id)
-    return health_notes(ds.name, dataset_health(s, ds)) if ds is not None else []
-
-
-def _selection_text(sel: Any) -> str:
-    if sel.kind == "values":
-        return ", ".join(sel.values)
-    start = sel.start.isoformat() if sel.start else "…"
-    end = sel.end.isoformat() if sel.end else "…"
-    if sel.preset:
-        return f"{PRESETS[sel.preset]} ({start} to {end})"
-    return f"{start} to {end}"
+    return chart_notes(s, dataset_id)
 
 
 @router.get("/dashboards/{dashboard_id}/export")
@@ -411,45 +396,10 @@ def export_dashboard(
     """Every tile's data in one workbook, narrowed by the filters in the query string, as shown."""
     from datetime import UTC, datetime
 
-    from presentation.export import to_xlsx_workbook
-
     a.require("explore")
     with svc.db.transaction() as s:
         d = svc.artifacts.get_dashboard(s, a, dashboard_id)
-        items = request.query_params.multi_items()
-        selections = parse_selections(d.filters or [], items)
-        cross, source = parse_cross_filter(items)
-        sheets: list[tuple[str, list[str], list[dict[str, Any]]]] = []
-        notes: list[tuple[str, str]] = []
-        texts: list[str] = []
-        seen: set[str] = set()
-        for tile in sorted(d.layout, key=lambda t: (t.get("y", 0), t.get("x", 0))):
-            chart_id = tile.get("chart_id")
-            if not chart_id and tile.get("text"):
-                texts.append(str(tile["text"]))
-                continue
-            if not chart_id or chart_id in seen:
-                continue
-            seen.add(chart_id)
-            chart = svc.artifacts.get_chart(s, a, chart_id)
-            sels = [*selections, *([cross] if cross is not None and source != chart_id else [])]
-            path = parse_drill(items, chart_id)
-            r = svc.artifacts.render_chart(s, a, chart, selections=sels, drill=path)
-            if r.drill_path:
-                notes.append((chart.name, "Drilled into " + " › ".join(r.drill_path)))
-            sheets.append((chart.name, list(r.outcome.result.columns), list(r.outcome.result.rows)))
-            if r.skipped:
-                notes.append((chart.name, "Not filtered by " + ", ".join(r.skipped)))
-            notes += [(chart.name, w) for w in _health_notes(s, chart.dataset_id)]
-        summary = [
-            ("Dashboard", d.name),
-            ("Exported", datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")),
-            ("By", a.label),
-        ]
-        for sel in [*selections, *([cross] if cross is not None else [])]:
-            summary.append((f"Filter: {sel.label}", _selection_text(sel)))
-        summary += notes
-        summary += [(f"Note {i}" if len(texts) > 1 else "Note", t) for i, t in enumerate(texts, 1)]
+        content = collect(svc, s, a, d, request.query_params.multi_items())
         audit.record(
             s,
             a,
@@ -457,10 +407,10 @@ def export_dashboard(
             target_type="dashboard",
             target_id=d.id,
             description=f"Exported dashboard {d.name} as {format}",
-            details={"charts": len(sheets), "filters": len(selections) + (cross is not None)},
+            details={"charts": len(content.charts), "filters": len(content.selections)},
         )
         name = d.name
-    body = to_xlsx_workbook(sheets, summary=summary)
+    body = workbook(content, by=a.label, at=datetime.now(UTC))
     return Response(
         content=body,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

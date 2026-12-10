@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AlertTriangle, ArrowDown, ArrowUp, Check, ChevronRight, Copy, ImageDown, FileSpreadsheet, Pencil, Plus, Printer, Share2, Trash2, Type, X } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Check, ChevronRight, Copy, ImageDown, FileSpreadsheet, Mail, Pencil, Plus, Printer, Share2, Trash2, Type, X } from "lucide-react";
 import { can, del, download, get, getText, put, type Chart, type Dashboard, type DashboardFilter, type Tile, type TileDrill, type TileRender } from "../api";
 import { effectiveTheme, useApp, useLoad } from "../app-state";
 import { CrossFilterChip, FilterBar, FilterEditor, crossValueLabel, drilledParams, filterQuery, pickedParams, readCross, withoutCross } from "../components/DashboardFilters";
 import { Note } from "../components/Note";
+import ReportsDialog from "../components/ReportsDialog";
 import ShareDialog from "../components/ShareDialog";
 import { copyImage, imageName, saveBlob, svgToPng } from "../image";
 import { ChartSvg, Confirm, Empty, ErrorBox, Modal, PageLoading } from "../components/ui";
@@ -165,6 +166,7 @@ export default function DashboardView() {
   const [filters, setFilters] = useState<DashboardFilter[]>([]);
   const [adding, setAdding] = useState(false);
   const [share, setShare] = useState(false);
+  const [emailing, setEmailing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [charts, setCharts] = useState<Record<string, Chart>>({});
   const editable = can.explore(me?.role);
@@ -255,6 +257,7 @@ export default function DashboardView() {
               <>
                 <button type="button" className="btn" onClick={() => window.open(`/dashboards/${id}/print${fq ? `?${fq.slice(1)}` : ""}`, "_blank", "noopener")} title="Print, or save as PDF, with the current filters"><Printer size={16} /> Print</button>
                 <button type="button" className="btn" onClick={() => download(`/api/v1/dashboards/${id}/export?format=xlsx${fq}`).catch((e) => toast((e as Error).message, "error"))} title="Every chart's data, with the current filters, in one workbook"><FileSpreadsheet size={16} /> Excel</button>
+                <button className="btn" onClick={() => setEmailing(true)} title="Email this dashboard every day, week or month"><Mail size={16} /> Email</button>
                 <button className="btn" onClick={() => setShare(true)}><Share2 size={16} /> Share</button>
                 <button className="btn" onClick={() => setEdit(true)}><Pencil size={16} /> Edit</button>
                 <button className="btn btn-ghost btn-icon" aria-label="Delete dashboard" onClick={() => setConfirmDelete(true)}><Trash2 size={16} /></button>
@@ -349,6 +352,7 @@ export default function DashboardView() {
         />
       )}
       {share && <ShareDialog type="dashboard" id={data.id} name={data.name} onClose={() => setShare(false)} />}
+      {emailing && <ReportsDialog dashboardId={data.id} name={data.name} filters={data.filters ?? []} params={params} onClose={() => setEmailing(false)} />}
       {confirmDelete && (
         <Confirm
           title="Delete dashboard?"
