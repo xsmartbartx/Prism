@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.19.0 — 2026-12-11
 
 - Emailed reports: **Email** on a dashboard sends it to up to 20 people every day, week or month, at an hour in their time zone (Pro and Business, once mail is set up under **Settings → Email**). Each email shows the dashboard's figures as the dashboard does: a KPI's value and change, each chart's first 10 rows in its number format, text tiles, and data-health notes. A button opens the dashboard with the same filters, and the Excel workbook can be attached. Filters are kept as chosen, so *Last month* stays relative. A report is sent with the access of the person who last saved it, and pauses if they can no longer explore the workspace, or after five failures in a row. **Preview** sends it to you; the send button emails everyone now. Each recipient gets a separate message. Sends and failures are audited. Adds migration `0007`.
 
