@@ -39,7 +39,8 @@ def check_new_version(
     failed = blocking(results)
     if failed:
         raise BadRequest(
-            "Refused by data checks: " + "; ".join(_why(r) for r in failed)
+            "Refused by data checks: "
+            + "; ".join(_why(r) for r in failed)
             + ". Fix the source, or set those checks to warn."
         )
     return _summary(results)

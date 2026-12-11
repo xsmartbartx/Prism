@@ -539,9 +539,7 @@ def run_due(svc: Any, now: datetime | None = None, limit: int = 10) -> int:
                 .where(
                     DatasetLink.id == link_id,
                     DatasetLink.next_run_at <= now,
-                    or_(
-                        DatasetLink.lease_until.is_(None), DatasetLink.lease_until < claimed_at
-                    ),
+                    or_(DatasetLink.lease_until.is_(None), DatasetLink.lease_until < claimed_at),
                 )
                 .values(lease_until=claimed_at + LEASE, lease_token=token)
             )

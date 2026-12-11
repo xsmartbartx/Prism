@@ -141,6 +141,38 @@ def test_forgot_password_never_reopens_a_closed_account(client: TestClient, outb
     assert anon.get(f"/api/v1/invites/{token}").status_code == 404
 
 
+def test_reset_signs_in_a_locked_out_account(client: TestClient, outbox: list[Any]) -> None:
+    setup_admin(client)
+    _invite(client, "v@acme.test", "viewer")
+    assert client.put("/api/v1/admin/email", headers=H, json=MAIL).status_code == 200
+    anon = TestClient(client.app)
+    wrong = {"email": "v@acme.test", "password": "not the password"}
+    codes = [anon.post("/api/v1/auth/login", headers=H, json=wrong).status_code for _ in range(11)]
+    assert codes[-1] == 429  # locked out: the usual reason to reset
+
+    assert _forgot(anon, "v@acme.test").status_code == 202
+    token = _token(outbox[-1])
+    r = anon.post(f"/api/v1/invites/{token}/accept", headers=H, json={"password": "found my way back"})
+    assert r.status_code == 200, r.text
+    assert anon.get("/api/v1/auth/me").json()["user"]["email"] == "v@acme.test"
+
+
+def test_forgot_password_hides_database_failures(
+    client: TestClient, outbox: list[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlalchemy.exc import OperationalError
+
+    setup_admin(client)
+    assert client.put("/api/v1/admin/email", headers=H, json=MAIL).status_code == 200
+
+    def locked(*_: Any, **__: Any) -> None:
+        raise OperationalError("DELETE FROM invites", {}, Exception("database is locked"))
+
+    monkeypatch.setattr(client.app.state.services.auth, "request_reset", locked)  # type: ignore[attr-defined]
+    r = _forgot(TestClient(client.app), "admin@acme.test")
+    assert r.status_code == 202 and r.json() == {"ok": True, "expires_in_hours": 1} and outbox == []
+
+
 def test_forgot_password_is_rate_limited(client: TestClient, outbox: list[Any]) -> None:
     setup_admin(client)
     assert client.put("/api/v1/admin/email", headers=H, json=MAIL).status_code == 200

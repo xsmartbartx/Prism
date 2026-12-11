@@ -69,11 +69,7 @@ cursor:pointer}.note{color:var(--muted);font-size:12px;margin:-4px 0 6px}
 
 def _page(title: str, body: str, *, theme: str | None, embed: bool, branding: bool) -> str:
     theme_attr = f' data-theme="{theme if theme in ("light", "dark") else "light"}"'
-    footer = (
-        "<footer>Made with Prism</footer>"
-        if branding
-        else ""
-    )
+    footer = "<footer>Made with Prism</footer>" if branding else ""
     return (
         f'<!doctype html><html lang="en"{theme_attr}><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -153,7 +149,7 @@ def _filter_form(
         shown = picked + [v for v in opts["values"] if v not in picked]
         boxes = "".join(
             f'<label><input type="checkbox" name="fv{i}" value="{html.escape(v)}"'
-            f'{" checked" if v in picked else ""}> {html.escape(v)}</label>'
+            f"{' checked' if v in picked else ''}> {html.escape(v)}</label>"
             for v in shown
         )
         if opts.get("truncated"):

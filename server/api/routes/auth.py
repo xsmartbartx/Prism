@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from pydantic import BaseModel, Field
 
+from core.errors import PrismError
 from server.api.deps import (
     SESSION_COOKIE,
     Principal,
@@ -210,11 +211,18 @@ def forgot_password(
     """
     with svc.db.transaction() as s:
         cfg = email.load(s, svc.secret_key)
-        if cfg is None:
-            raise BadRequest(
-                "Password reset by email is not set up here. Ask a workspace admin for a link."
-            )
-        issued = svc.auth.request_reset(s, body.email, ip=client_ip(request))
+    if cfg is None:
+        raise BadRequest(
+            "Password reset by email is not set up here. Ask a workspace admin for a link."
+        )
+    try:
+        with svc.db.transaction() as s:
+            issued = svc.auth.request_reset(s, body.email, ip=client_ip(request))
+    except PrismError:  # an invalid address or too many requests: the same for any address
+        raise
+    except Exception:  # only an account's link writes to the database: don't let that show
+        log.exception("Password reset request failed")
+        issued = None
     if issued is not None:
         tasks.add_task(
             _send_reset, cfg, issued, account_mail.link(svc.settings.base_url, issued.token)
@@ -257,13 +265,11 @@ def accept_invite(
         if inv.kind == "invite" and exists is None:
             require_feature(svc, s, "users", current=seat_count(s))
         user = svc.auth.accept_invite(s, token, name=body.name, password=body.password)
-    with svc.db.transaction() as s:
-        issued = svc.auth.login(
-            s,
-            user.email,
-            body.password,
-            ip=client_ip(request),
-            user_agent=request.headers.get("user-agent"),
+        # The link proved who this is: sign in without the failed-password limit, which may
+        # be what sent them to reset it.
+        issued = svc.auth.start_session(
+            s, user, ip=client_ip(request), user_agent=request.headers.get("user-agent")
         )
+    svc.auth.limiter.reset(f"acct:{user.email}")
     _set_cookie(response, svc, issued.token)
     return {"ok": True, "user": user_out(user)}

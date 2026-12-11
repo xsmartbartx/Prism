@@ -85,7 +85,7 @@ def cmd_reset_password(args: argparse.Namespace) -> int:
 
     from server.db import Database
     from server.db.models import User
-    from server.services.auth import AuthService, check_password_policy, hash_password
+    from server.services.auth import AuthService
 
     settings = _settings()
     db = Database(settings.resolved_database_url)
@@ -95,10 +95,7 @@ def cmd_reset_password(args: argparse.Namespace) -> int:
         if user is None:
             print(f"No user {args.email}", file=sys.stderr)
             return 1
-        check_password_policy(password, user.email)
-        user.password_hash = hash_password(password)
-        user.is_active = True
-        AuthService.revoke_all_sessions(s, user.id)
+        AuthService.set_password(s, user, password, reactivate=True)
     print(f"Password reset for {args.email}; all sessions signed out")
     return 0
 

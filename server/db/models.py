@@ -256,9 +256,7 @@ class DatasetLink(Base):
     __tablename__ = "dataset_links"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    dataset_id: Mapped[str] = mapped_column(
-        ForeignKey(DATASET_FK, ondelete="CASCADE"), unique=True
-    )
+    dataset_id: Mapped[str] = mapped_column(ForeignKey(DATASET_FK, ondelete="CASCADE"), unique=True)
     workspace_id: Mapped[str] = mapped_column(
         ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
     )
@@ -287,9 +285,7 @@ class Binding(Base):
     __tablename__ = "bindings"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    dataset_id: Mapped[str] = mapped_column(
-        ForeignKey(DATASET_FK, ondelete="CASCADE"), index=True
-    )
+    dataset_id: Mapped[str] = mapped_column(ForeignKey(DATASET_FK, ondelete="CASCADE"), index=True)
     version: Mapped[int] = mapped_column(Integer)
     document: Mapped[dict[str, Any]] = mapped_column(JSON)
     content_hash: Mapped[str] = mapped_column(String(64))
@@ -327,9 +323,7 @@ class Chart(Base):
     workspace_id: Mapped[str] = mapped_column(
         ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
     )
-    dataset_id: Mapped[str] = mapped_column(
-        ForeignKey(DATASET_FK, ondelete="CASCADE"), index=True
-    )
+    dataset_id: Mapped[str] = mapped_column(ForeignKey(DATASET_FK, ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text, default="")
     query_spec: Mapped[dict[str, Any]] = mapped_column(JSON)

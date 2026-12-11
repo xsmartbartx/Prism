@@ -21,7 +21,7 @@ from collections import defaultdict, deque
 from dataclasses import dataclass
 from datetime import timedelta
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session as DBSession
 
 from core.clock import utcnow
@@ -136,6 +136,17 @@ class LoginLimiter:
             for k in keys:
                 self._prune(k, now).append(now)
 
+    def admit(self, *keys: str) -> None:
+        """Check and count one attempt under one lock: for requests counted whether or not
+        they succeed, so concurrent ones cannot all pass the check before any is counted."""
+        now = time.monotonic()
+        with self._lock:
+            queues = [self._prune(k, now) for k in keys]
+            if any(len(q) >= self.limit for q in queues):
+                raise TooManyRequests(self.message)
+            for q in queues:
+                q.append(now)
+
     def reset(self, *keys: str) -> None:
         with self._lock:
             for k in keys:
@@ -245,6 +256,12 @@ class AuthService:
             )
             raise Unauthorized("Incorrect email or password")
         self.limiter.reset(key_acct)
+        return self.start_session(s, user, ip=ip, user_agent=user_agent)
+
+    def start_session(
+        self, s: DBSession, user: User, *, ip: str | None, user_agent: str | None
+    ) -> IssuedSession:
+        """Sign in an account whose identity is already proven (a password, or a link)."""
         token = secrets.token_urlsafe(32)
         sess = Session(
             id=sha256(token),
@@ -295,13 +312,7 @@ class AuthService:
     ) -> None:
         if not verify_password(current, user.password_hash):
             raise BadRequest("Current password is incorrect")
-        check_password_policy(new, user.email)
-        user.password_hash = hash_password(new)
-        q = delete(Session).where(Session.user_id == user.id)
-        if keep_token:
-            q = q.where(Session.id != sha256(keep_token))
-        s.execute(q)
-        _drop_resets(s, user.email)
+        self.set_password(s, user, new, keep_session=keep_token)
         audit.record(
             s,
             None,
@@ -310,6 +321,30 @@ class AuthService:
             target_id=user.id,
             description=f"{user.email} changed their password",
         )
+
+    @staticmethod
+    def set_password(
+        s: DBSession,
+        user: User,
+        password: str,
+        *,
+        reactivate: bool = False,
+        keep_session: str | None = None,
+        keep_link: str | None = None,
+    ) -> None:
+        """Set a password; whatever worked with the old one stops working.
+
+        Signs the account out everywhere but ``keep_session`` and voids its other reset
+        links, so a link asked for earlier cannot replace the password chosen now."""
+        check_password_policy(password, user.email)
+        user.password_hash = hash_password(password)
+        if reactivate:
+            user.is_active = True
+        q = delete(Session).where(Session.user_id == user.id)
+        if keep_session:
+            q = q.where(Session.id != sha256(keep_session))
+        s.execute(q)
+        _drop_resets(s, user.email, keep=keep_link)
 
     # ------------------------------------------------------------------
     # API keys
@@ -419,10 +454,10 @@ class AuthService:
         since only an admin re-enables an account.
         """
         address = normalize_email(email)
-        keys = (f"ip:{ip}", f"acct:{address}")
-        self.reset_limiter.check(*keys)
-        self.reset_limiter.fail(*keys)
-        user = s.scalars(select(User).where(User.email == address)).first()
+        self.reset_limiter.admit(f"ip:{ip}", f"acct:{address}")
+        # Locked, so concurrent requests for one account take turns and the later one voids
+        # the earlier link (on PostgreSQL; SQLite runs one writer at a time anyway).
+        user = s.scalars(select(User).where(User.email == address).with_for_update()).first()
         if user is None or not user.is_active or not user.memberships:
             return None
         home = min(user.memberships, key=lambda m: m.created_at)
@@ -471,15 +506,21 @@ class AuthService:
     def accept_invite(self, s: DBSession, token: str, *, name: str, password: str) -> User:
         inv = self.get_invite(s, token)
         check_password_policy(password, inv.email)
+        # Claim the link in one conditional write, so two requests racing on it cannot both
+        # use it (the second waits for the first, then matches nothing).
+        claimed = s.execute(
+            update(Invite)
+            .where(Invite.id == inv.id, Invite.accepted_at.is_(None))
+            .values(accepted_at=utcnow())
+        )
+        if claimed.rowcount != 1:  # type: ignore[attr-defined]
+            raise NotFound("This link is invalid or has expired")
         user = s.scalars(select(User).where(User.email == inv.email)).first()
         if inv.kind in RESET_KINDS:
             if user is None:
                 raise NotFound("Account not found")
-            user.password_hash = hash_password(password)
-            if inv.kind == "reset":
-                user.is_active = True  # an admin-issued reset link re-enables the account
-            self.revoke_all_sessions(s, user.id)
-            _drop_resets(s, user.email, keep=inv.id)
+            # An admin-issued reset link re-enables the account; one asked for never does.
+            self.set_password(s, user, password, reactivate=inv.kind == "reset", keep_link=inv.id)
         else:
             if user is None:
                 user = User(
@@ -498,7 +539,6 @@ class AuthService:
             ).first()
             if already is None:
                 s.add(Membership(user_id=user.id, workspace_id=inv.workspace_id, role=inv.role))
-        inv.accepted_at = utcnow()
         s.flush()
         actor = Actor(user.id, user.email, inv.workspace_id, Role(inv.role))
         what = "invitation" if inv.kind == "invite" else "password reset"

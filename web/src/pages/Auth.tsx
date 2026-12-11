@@ -68,13 +68,21 @@ export function Setup() {
   );
 }
 
-/** Whether this instance can email reset links (mail is set up); null while asking. */
+/** Whether this instance can email reset links (mail is set up): null while asking, and
+ *  an error (with a retry) when it could not be asked — which is not the same as "no". */
 function usePasswordReset() {
   const [on, setOn] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    get<{ password_reset?: boolean }>("/api/v1/setup/status").then((r) => setOn(!!r.password_reset)).catch(() => setOn(false));
-  }, []);
-  return on;
+    let live = true;
+    setError(null);
+    get<{ password_reset?: boolean }>("/api/v1/setup/status")
+      .then((r) => { if (live) setOn(!!r.password_reset); })
+      .catch((e) => { if (live) setError(e instanceof Error ? e.message : String(e)); });
+    return () => { live = false; };
+  }, [attempt]);
+  return { on, error, retry: () => setAttempt((n) => n + 1) };
 }
 
 export function Login() {
@@ -83,7 +91,7 @@ export function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const { busy, error, run } = useSubmit();
-  const canReset = usePasswordReset();
+  const reset = usePasswordReset();
   return (
     <AuthCard title="Sign in" subtitle="Use the account your administrator created for you.">
       <form
@@ -101,10 +109,10 @@ export function Login() {
         <label className="field">Email<input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" autoFocus /></label>
         <label className="field">Password<input className="input" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
         <button type="submit" className="btn btn-primary btn-block" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
-        {canReset === true && (
+        {(reset.on === true || reset.error) && (
           <p className="small" style={{ textAlign: "center" }}><Link to={email ? `/forgot?email=${encodeURIComponent(email)}` : "/forgot"}>Forgot your password?</Link></p>
         )}
-        {canReset === false && <p className="muted small" style={{ textAlign: "center" }}>Forgot your password? Ask a workspace admin for a reset link.</p>}
+        {reset.on === false && <p className="muted small" style={{ textAlign: "center" }}>Forgot your password? Ask a workspace admin for a reset link.</p>}
       </form>
     </AuthCard>
   );
@@ -115,9 +123,17 @@ export function ForgotPassword() {
   const [email, setEmail] = useState(params.get("email") ?? "");
   const [sent, setSent] = useState<{ to: string; hours: number } | null>(null);
   const { busy, error, run } = useSubmit();
-  const canReset = usePasswordReset();
-  if (canReset === null) return <div className="center-page"><Spinner /></div>;
-  if (!canReset)
+  const reset = usePasswordReset();
+  if (reset.error && reset.on === null)
+    return (
+      <AuthCard title="Reset your password">
+        <ErrorBox error={`Could not reach Prism: ${reset.error}`} />
+        <button className="btn btn-primary btn-block" onClick={reset.retry}>Try again</button>
+        <Link to="/login" className="btn btn-block">Back to sign in</Link>
+      </AuthCard>
+    );
+  if (reset.on === null) return <div className="center-page"><Spinner /></div>;
+  if (!reset.on)
     return (
       <AuthCard title="Reset your password" subtitle="This Prism can't email reset links.">
         <p className="muted small" style={{ textAlign: "center" }}>Ask a workspace admin for a reset link.</p>

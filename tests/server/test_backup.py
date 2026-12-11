@@ -108,5 +108,12 @@ def test_cli_random_admin_and_reset_link(
             assert r.json()["user"]["email"] == "owner@example.test"
             # https base URL: the session cookie is Secure, as production requires
             assert "secure" in r.headers["set-cookie"].lower()
+            # Setting a password from the server voids the reset links still out.
+            capsys.readouterr()
+            assert main(["reset-link", "--email", "owner@example.test"]) == 0
+            spare = capsys.readouterr().out.splitlines()[0].rsplit("/", 1)[1]
+            assert main(["reset-password", "--email", "owner@example.test",
+                         "--password", "set on the server"]) == 0
+            assert c.get(f"/api/v1/invites/{spare}").status_code == 404
     finally:
         get_settings.cache_clear()
