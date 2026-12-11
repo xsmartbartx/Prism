@@ -360,13 +360,7 @@ def render_dashboard_chart(
         if cross is not None and source != chart_id:
             selections.append(cross)
         r = svc.artifacts.render_chart(
-            s,
-            a,
-            chart,
-            theme=theme,
-            width=width,
-            height=height,
-            selections=selections,
+            s, a, chart, theme=theme, width=width, height=height, selections=selections,
             drill=parse_drill(items, chart_id),
         )
         warnings = _health_notes(s, chart.dataset_id)

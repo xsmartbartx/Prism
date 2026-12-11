@@ -81,7 +81,7 @@ def attachment(name: str, ext: str) -> str:
     full = _filename(name, ext)
     plain = unicodedata.normalize("NFKD", full).encode("ascii", "ignore").decode()
     stem = plain.rsplit(".", 1)[0].strip(" _") or "export"
-    return f"attachment; filename=\"{stem}.{ext}\"; filename*=UTF-8''{quote(full, safe='')}"
+    return f'attachment; filename="{stem}.{ext}"; filename*=UTF-8\'\'{quote(full, safe="")}'
 
 
 @router.get("")
