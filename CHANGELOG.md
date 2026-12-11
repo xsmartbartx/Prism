@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.20.0 — 2026-12-11
 
 - Password reset by email: with email set up, **Forgot your password?** on the sign-in page emails a link to choose a new password. The link works once, for an hour, and signs the account out everywhere else. The answer is the same whether or not an account uses the address, and the email is sent after the answer, so the page never reveals which addresses have accounts; requests are limited to 5 an hour per address and per client. Asking again voids the earlier link, setting a password voids every other reset link, and a disabled account is never sent a link or reopened by one. Requests and resets are audited (`self_reset.create`, `self_reset.accept`). An admin's **Members → Reset link** is now emailed too (still shown to copy), and reset links no longer appear under *Pending invitations*. Without email, the sign-in page still says to ask an admin.
 
