@@ -5,7 +5,8 @@
   is stored, so a database leak does not leak live sessions.
 * API keys: ``prism_<prefix>_<secret>``; shown once, stored hashed.
 * Invites / password resets: single-use links, hashed, expiring — no
-  SMTP server required; an admin copies the link to the person.
+  SMTP server required; an admin copies the link to the person. With mail
+  set up, people can also ask for a reset link themselves (``request_reset``).
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from collections import defaultdict, deque
 from dataclasses import dataclass
 from datetime import timedelta
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session as DBSession
 
 from core.clock import utcnow
@@ -39,6 +40,8 @@ from server.services.context import Actor
 
 _SCRYPT_N, _SCRYPT_R, _SCRYPT_P = 2**14, 8, 1
 MIN_PASSWORD = 10
+SELF_RESET_HOURS = 1  # a link someone asked for by email
+RESET_KINDS = ("reset", "self_reset")  # an admin's reset link, or one asked for
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -102,9 +105,15 @@ def slugify(name: str) -> str:
 class LoginLimiter:
     """Sliding-window failed-login limiter, per client IP and per account."""
 
-    def __init__(self, limit: int, window_s: int = 900) -> None:
+    def __init__(
+        self,
+        limit: int,
+        window_s: int = 900,
+        message: str = "Too many failed sign-in attempts; try again later",
+    ) -> None:
         self.limit = limit
         self.window = window_s
+        self.message = message
         self._fails: dict[str, deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
 
@@ -119,13 +128,24 @@ class LoginLimiter:
         with self._lock:
             for k in keys:
                 if len(self._prune(k, now)) >= self.limit:
-                    raise TooManyRequests("Too many failed sign-in attempts; try again later")
+                    raise TooManyRequests(self.message)
 
     def fail(self, *keys: str) -> None:
         now = time.monotonic()
         with self._lock:
             for k in keys:
                 self._prune(k, now).append(now)
+
+    def admit(self, *keys: str) -> None:
+        """Check and count one attempt under one lock: for requests counted whether or not
+        they succeed, so concurrent ones cannot all pass the check before any is counted."""
+        now = time.monotonic()
+        with self._lock:
+            queues = [self._prune(k, now) for k in keys]
+            if any(len(q) >= self.limit for q in queues):
+                raise TooManyRequests(self.message)
+            for q in queues:
+                q.append(now)
 
     def reset(self, *keys: str) -> None:
         with self._lock:
@@ -140,6 +160,24 @@ class IssuedSession:
 
 
 @dataclass(frozen=True)
+class IssuedReset:
+    """A password reset link someone asked for, to email to them."""
+
+    token: str
+    email: str
+
+
+def _drop_resets(s: DBSession, email: str, *, keep: str | None = None) -> None:
+    """Void the unused reset links for an address (once its password is set)."""
+    q = delete(Invite).where(
+        Invite.email == email, Invite.accepted_at.is_(None), Invite.kind.in_(RESET_KINDS)
+    )
+    if keep:
+        q = q.where(Invite.id != keep)
+    s.execute(q)
+
+
+@dataclass(frozen=True)
 class IssuedSecret:
     """A plaintext secret shown to the user exactly once."""
 
@@ -151,6 +189,10 @@ class AuthService:
     def __init__(self, session_hours: int, login_limit: int) -> None:
         self.session_hours = session_hours
         self.limiter = LoginLimiter(login_limit)
+        # Per address and per client: enough to retry a lost email, too few to flood an inbox.
+        self.reset_limiter = LoginLimiter(
+            5, 3600, "Too many password reset requests; try again later"
+        )
 
     # ------------------------------------------------------------------
     # Setup
@@ -214,6 +256,12 @@ class AuthService:
             )
             raise Unauthorized("Incorrect email or password")
         self.limiter.reset(key_acct)
+        return self.start_session(s, user, ip=ip, user_agent=user_agent)
+
+    def start_session(
+        self, s: DBSession, user: User, *, ip: str | None, user_agent: str | None
+    ) -> IssuedSession:
+        """Sign in an account whose identity is already proven (a password, or a link)."""
         token = secrets.token_urlsafe(32)
         sess = Session(
             id=sha256(token),
@@ -264,12 +312,7 @@ class AuthService:
     ) -> None:
         if not verify_password(current, user.password_hash):
             raise BadRequest("Current password is incorrect")
-        check_password_policy(new, user.email)
-        user.password_hash = hash_password(new)
-        q = delete(Session).where(Session.user_id == user.id)
-        if keep_token:
-            q = q.where(Session.id != sha256(keep_token))
-        s.execute(q)
+        self.set_password(s, user, new, keep_session=keep_token)
         audit.record(
             s,
             None,
@@ -278,6 +321,30 @@ class AuthService:
             target_id=user.id,
             description=f"{user.email} changed their password",
         )
+
+    @staticmethod
+    def set_password(
+        s: DBSession,
+        user: User,
+        password: str,
+        *,
+        reactivate: bool = False,
+        keep_session: str | None = None,
+        keep_link: str | None = None,
+    ) -> None:
+        """Set a password; whatever worked with the old one stops working.
+
+        Signs the account out everywhere but ``keep_session`` and voids its other reset
+        links, so a link asked for earlier cannot replace the password chosen now."""
+        check_password_policy(password, user.email)
+        user.password_hash = hash_password(password)
+        if reactivate:
+            user.is_active = True
+        q = delete(Session).where(Session.user_id == user.id)
+        if keep_session:
+            q = q.where(Session.id != sha256(keep_session))
+        s.execute(q)
+        _drop_resets(s, user.email, keep=keep_link)
 
     # ------------------------------------------------------------------
     # API keys
@@ -378,23 +445,82 @@ class AuthService:
         )
         return IssuedSecret(secret=token, record_id=inv.id)
 
+    def request_reset(self, s: DBSession, email: str, *, ip: str | None) -> IssuedReset | None:
+        """Start a password reset that someone asked for by email.
+
+        Returns the link to email, or None when no active account uses the address. The
+        caller answers the same either way, so the answer never says whether an account
+        exists. A new link voids the one asked for before it; disabled accounts get none,
+        since only an admin re-enables an account.
+        """
+        address = normalize_email(email)
+        self.reset_limiter.admit(f"ip:{ip}", f"acct:{address}")
+        # Locked, so concurrent requests for one account take turns and the later one voids
+        # the earlier link (on PostgreSQL; SQLite runs one writer at a time anyway).
+        user = s.scalars(select(User).where(User.email == address).with_for_update()).first()
+        if user is None or not user.is_active or not user.memberships:
+            return None
+        home = min(user.memberships, key=lambda m: m.created_at)
+        s.execute(
+            delete(Invite).where(
+                Invite.email == user.email,
+                Invite.accepted_at.is_(None),
+                Invite.kind == "self_reset",
+            )
+        )
+        token = secrets.token_urlsafe(32)
+        inv = Invite(
+            token_hash=sha256(token),
+            workspace_id=home.workspace_id,
+            email=user.email,
+            role=home.role,
+            created_by=user.id,
+            expires_at=utcnow() + timedelta(hours=SELF_RESET_HOURS),
+            kind="self_reset",
+        )
+        s.add(inv)
+        s.flush()
+        audit.record(
+            s,
+            None,
+            "self_reset.create",
+            target_type="user",
+            target_id=user.id,
+            description=f"{user.email} asked for a password reset link",
+            details={"ip": ip},
+            workspace_id=home.workspace_id,
+        )
+        return IssuedReset(token=token, email=user.email)
+
     @staticmethod
     def get_invite(s: DBSession, token: str) -> Invite:
         inv = s.scalars(select(Invite).where(Invite.token_hash == sha256(token))).first()
         if inv is None or inv.accepted_at is not None or inv.expires_at <= utcnow():
             raise NotFound("This link is invalid or has expired")
+        if inv.kind == "self_reset":
+            user = s.scalars(select(User).where(User.email == inv.email)).first()
+            if user is None or not user.is_active:  # disabled since it was asked for
+                raise NotFound("This link is invalid or has expired")
         return inv
 
     def accept_invite(self, s: DBSession, token: str, *, name: str, password: str) -> User:
         inv = self.get_invite(s, token)
         check_password_policy(password, inv.email)
+        # Claim the link in one conditional write, so two requests racing on it cannot both
+        # use it (the second waits for the first, then matches nothing).
+        claimed = s.execute(
+            update(Invite)
+            .where(Invite.id == inv.id, Invite.accepted_at.is_(None))
+            .values(accepted_at=utcnow())
+        )
+        if claimed.rowcount != 1:  # type: ignore[attr-defined]
+            raise NotFound("This link is invalid or has expired")
         user = s.scalars(select(User).where(User.email == inv.email)).first()
-        if inv.kind == "reset":
+        if inv.kind in RESET_KINDS:
             if user is None:
                 raise NotFound("Account not found")
-            user.password_hash = hash_password(password)
-            user.is_active = True  # an admin-issued reset link re-enables the account
-            self.revoke_all_sessions(s, user.id)
+            # An admin-issued reset link re-enables the account; one asked for never does.
+            self.set_password(s, user, password, reactivate=inv.kind == "reset", keep_link=inv.id)
         else:
             if user is None:
                 user = User(
@@ -413,7 +539,6 @@ class AuthService:
             ).first()
             if already is None:
                 s.add(Membership(user_id=user.id, workspace_id=inv.workspace_id, role=inv.role))
-        inv.accepted_at = utcnow()
         s.flush()
         actor = Actor(user.id, user.email, inv.workspace_id, Role(inv.role))
         what = "invitation" if inv.kind == "invite" else "password reset"
