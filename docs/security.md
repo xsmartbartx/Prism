@@ -9,6 +9,7 @@
 | Sessions | 256-bit random tokens in `HttpOnly`, `SameSite=Lax`, `Secure` (on https) cookies; only SHA-256 hashes are stored; password change/reset revokes other sessions |
 | CSRF | Cookie-authenticated writes require the `X-Prism-CSRF` header (not settable cross-site without CORS, which is disabled) |
 | Brute force | Failed sign-ins limited per IP and per account (10 per 15 minutes); failures are audited |
+| Password resets | Single-use links with only a SHA-256 hash stored: 24 hours when an admin sends one, 1 hour when asked for on the sign-in page (only with email set up). The request is answered the same whether or not an account uses the address, and the email is sent after the answer, so neither says which addresses have accounts; 5 requests per hour per address and per client. A new request voids the previous link, setting a password voids every other reset link, and a disabled account is never sent one or reopened by one |
 | Authorization | Role checks in the service layer for every operation; workspaces isolate all artifacts |
 | API keys | Shown once, stored hashed, revocable, scoped to one workspace |
 | Share links | Random tokens stored hashed; read-only server-rendered pages with no JavaScript; expiry, revocation, view counting; embedding opt-in |

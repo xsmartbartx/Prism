@@ -232,6 +232,10 @@ The message shows each chart's figures as the dashboard shows them: a KPI's valu
 
 A report is sent with the access of the person who last saved it. If they leave the workspace or can no longer explore it, the report pauses rather than sending as them, until someone who can saves it again. **Preview** sends it to you now, without changing the schedule. The send button emails everyone at once. Each report shows when it last ran and why it failed, if it did. One refused address does not stop the others. After five failures in a row, the report pauses. Creating, changing, sending and removing reports are recorded in the audit log.
 
+## Forgot your password
+
+On the sign-in page, click **Forgot your password?**, enter your email address and click **Email me a link**. The link lets you choose a new password once, within an hour, and signs you out on other devices. Nothing arrives? Check your spam folder, or ask a workspace admin: **Members → Reset link** sends a link too. If the sign-in page asks you to contact an admin instead, your Prism has no email set up.
+
 ## Keyboard & accessibility
 
 All controls are reachable by keyboard; dialogs close with <kbd>Esc</kbd>. Charts include a text title and description for screen readers, every mark has a tooltip with its exact value, and colours come from a colour-blind-safe palette.

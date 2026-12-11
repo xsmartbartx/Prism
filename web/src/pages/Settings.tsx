@@ -219,7 +219,7 @@ export function Members() {
                 <td style={{ textAlign: "right" }}>
                   {m.id !== me?.user.id && (
                     <div className="row" style={{ justifyContent: "flex-end" }}>
-                      <button className="btn btn-sm" onClick={async () => { try { const r = await post<{ link: string }>(`/api/v1/workspace/members/${m.id}/reset-link`); setLink({ title: `Password reset link for ${m.email}`, url: r.link }); } catch (e) { toast((e as Error).message, "error"); } }}>Reset link</button>
+                      <button className="btn btn-sm" onClick={async () => { try { const r = await post<{ link: string; emailed?: boolean; email_error?: string }>(`/api/v1/workspace/members/${m.id}/reset-link`); setLink({ title: `Password reset link for ${m.email}`, url: r.link, note: r.emailed ? `Emailed to ${m.email}. The link is here too, in case it does not arrive.` : undefined, error: r.email_error ? `The email could not be sent: ${r.email_error}` : undefined }); } catch (e) { toast((e as Error).message, "error"); } }}>Reset link</button>
                       <button className="btn btn-sm btn-danger" onClick={() => setRemoving(m)}>Remove</button>
                     </div>
                   )}

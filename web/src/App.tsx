@@ -4,7 +4,7 @@ import { can } from "./api";
 import { useApp } from "./app-state";
 import Layout from "./components/Layout";
 import { Spinner } from "./components/ui";
-import { AcceptInvite, Login, Setup } from "./pages/Auth";
+import { AcceptInvite, ForgotPassword, Login, Setup } from "./pages/Auth";
 import ChartBuilder from "./pages/ChartBuilder";
 import DashboardPrint from "./pages/DashboardPrint";
 import DashboardView from "./pages/DashboardView";
@@ -49,6 +49,7 @@ export default function App() {
     <Routes>
       <Route path="/setup" element={needsSetup ? <Setup /> : <Navigate to="/" replace />} />
       <Route path="/login" element={me ? <Navigate to="/" replace /> : needsSetup ? <Navigate to="/setup" replace /> : <Login />} />
+      <Route path="/forgot" element={me ? <Navigate to="/" replace /> : needsSetup ? <Navigate to="/setup" replace /> : <ForgotPassword />} />
       <Route path="/invite/:token" element={<AcceptInvite />} />
       <Route path="/dashboards/:id/print" element={<RequireAuth><DashboardPrint /></RequireAuth>} />
       <Route element={<RequireAuth><Layout /></RequireAuth>}>

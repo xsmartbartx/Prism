@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import html
-import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -16,10 +14,8 @@ from server.api.serializers import apikey_out, invite_out, user_out, workspace_o
 from server.container import Services
 from server.db.models import ApiKey, Invite, Membership, Role, User, Workspace
 from server.errors import BadRequest, NotFound
-from server.services import audit, email
+from server.services import account_mail, audit, email
 from server.services.auth import slugify
-
-log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/workspace", tags=["workspace"])
 
@@ -42,7 +38,12 @@ class ApiKeyIn(BaseModel):
 
 
 def _link(svc: Services, token: str) -> str:
-    return f"{svc.settings.base_url.rstrip('/')}/invite/{token}"
+    return account_mail.link(svc.settings.base_url, token)
+
+
+def _mail(svc: Services) -> email.SmtpSettings | None:
+    with svc.db.transaction() as s:
+        return email.load(s, svc.secret_key)
 
 
 @router.get("")
@@ -191,7 +192,11 @@ def list_invites(
     with svc.db.transaction() as s:
         rows = s.scalars(
             select(Invite)
-            .where(Invite.workspace_id == p.actor.workspace_id, Invite.accepted_at.is_(None))
+            .where(
+                Invite.workspace_id == p.actor.workspace_id,
+                Invite.accepted_at.is_(None),
+                Invite.kind == "invite",  # reset links are not invitations
+            )
             .order_by(Invite.created_at.desc())
         ).all()
         return [invite_out(i) for i in rows]
@@ -225,43 +230,20 @@ def invite(
         workspace = ws.name if ws else ""
     # The invitation is saved: from here on nothing may lose its link. If mail is off or fails,
     # the link is returned to copy and send by hand, with the reason.
-    try:
-        with svc.db.transaction() as s:
-            cfg = email.load(s, svc.secret_key)
-        if cfg is None:
-            return {**out, "emailed": False}
-        email.send(cfg, _invite_message(cfg, out, inviter=p.user.name, workspace=workspace))
-    except email.EmailError as exc:
-        return {**out, "emailed": False, "email_error": str(exc)}
-    except Exception:  # an unexpected mail failure must not cost the invitation its link
-        log.exception("Invitation email failed")
-        return {**out, "emailed": False, "email_error": "The email could not be sent"}
-    return {**out, "emailed": True}
-
-
-def _invite_message(
-    cfg: email.SmtpSettings, inv: dict[str, Any], *, inviter: str, workspace: str
-) -> Any:
-    at = inv.get("expires_at")
-    expires = f"{at.day} {at:%B %Y}" if at else ""
-    role = str(inv["role"].value if hasattr(inv["role"], "value") else inv["role"])
-    text = (
-        f"{inviter} invited you to join {workspace} on Prism as {role}.\n\n"
-        f"Accept the invitation: {inv['link']}\n\n"
-        + (f"The link works once and expires on {expires}.\n" if expires else "")
-        + "If you did not expect this, you can ignore this message.\n"
+    role = str(getattr(out["role"], "value", out["role"]))
+    sent = account_mail.try_send(
+        lambda: _mail(svc),
+        lambda cfg: account_mail.invite_message(
+            cfg,
+            out["email"],
+            out["link"],
+            inviter=p.user.name,
+            workspace=workspace,
+            role=role,
+            expires=out.get("expires_at"),
+        ),
     )
-    h = html.escape
-    page = (
-        f"<p>{h(inviter)} invited you to join <strong>{h(workspace)}</strong>"
-        f" on Prism as {h(role)}.</p>"
-        f'<p><a href="{h(inv["link"], quote=True)}">Accept the invitation</a></p>'
-        + (f"<p>The link works once and expires on {h(expires)}.</p>" if expires else "")
-        + "<p>If you did not expect this, you can ignore this message.</p>"
-    )
-    return email.message(
-        cfg, [inv["email"]], f"{inviter} invited you to {workspace} on Prism", text, page
-    )
+    return {**out, **sent}
 
 
 @router.delete("/invites/{invite_id}", status_code=204)
@@ -301,7 +283,13 @@ def reset_link(
         issued = svc.auth.create_invite(
             s, p.actor, user.email, Role(m.role), kind="reset", hours=24
         )
-        return {"link": _link(svc, issued.secret), "expires_in_hours": 24}
+        to = user.email
+    url = _link(svc, issued.secret)
+    sent = account_mail.try_send(
+        lambda: _mail(svc),
+        lambda cfg: account_mail.reset_message(cfg, to, url, hours=24, by=p.user.name),
+    )
+    return {"link": url, "expires_in_hours": 24, **sent}
 
 
 @router.get("/api-keys")

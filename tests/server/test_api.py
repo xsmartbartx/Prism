@@ -67,10 +67,10 @@ CHART = {
 def test_health_and_setup_flow(client: TestClient) -> None:
     assert client.get("/healthz").json() == {"status": "ok"}
     assert client.get("/readyz").json()["status"] == "ready"
-    assert client.get("/api/v1/setup/status").json() == {"needs_setup": True}
+    assert client.get("/api/v1/setup/status").json() == {"needs_setup": True, "password_reset": False}
     assert client.get("/api/v1/auth/me").status_code == 401
     setup_admin(client)
-    assert client.get("/api/v1/setup/status").json() == {"needs_setup": False}
+    assert client.get("/api/v1/setup/status").json() == {"needs_setup": False, "password_reset": False}
     me = client.get("/api/v1/auth/me").json()
     assert me["user"]["email"] == "admin@acme.test" and me["role"] == "admin"
     # Setup only once

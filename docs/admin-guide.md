@@ -21,7 +21,9 @@ The Auditor role is deliberately separate: reviewing who did what should not req
 
 ### Reset a password
 
-**Members → Reset link** creates a 24-hour single-use link. Using it signs the person out everywhere. From the server: `prism reset-password --email …`.
+**Members → Reset link** creates a 24-hour single-use link, and emails it to the person when [email](#email) is set up (the link is still shown, in case the message does not arrive). Using it signs the person out everywhere, and re-enables a disabled account. From the server: `prism reset-link --email …` prints a link, `prism reset-password --email …` sets a password.
+
+With email set up, people can also reset a forgotten password themselves: **Forgot your password?** on the sign-in page emails a link that works once, for an hour. A disabled account gets no link. Requests are recorded in the audit log (`self_reset.create`, `self_reset.accept`).
 
 ### Workspaces
 
@@ -37,7 +39,7 @@ Prism can send email through an SMTP server: your email provider's (Postmark, Se
 
 **Send test email** sends a message to you, and says what went wrong if it cannot (wrong password, refused sender, unreachable server…). **Remove** turns email off.
 
-With email set up, **Members → Invite** emails the invitation link to the person; the link is still shown, in case the message does not arrive. If sending fails, the invitation is kept and the reason is shown.
+With email set up, **Members → Invite** and **Reset link** email the link to the person; the link is still shown, in case the message does not arrive. If sending fails, the link is kept and the reason is shown. The sign-in page also offers **Forgot your password?** (see [Reset a password](#reset-a-password)).
 
 Explorers and above can also have a dashboard **emailed on a schedule** (Pro and Business; see the user guide). The Prism process checks every 30 seconds for reports that are due, sends them with the access of the person who saved each one, and records every send and failure in the audit log (`report.send`, `report.failed`). A report pauses after five failures in a row, or when its owner can no longer explore the workspace. Each recipient gets a separate message, from the address set here.
 

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { get, post } from "../api";
 import { useApp } from "../app-state";
 import { ErrorBox, Logo, Spinner } from "../components/ui";
@@ -68,12 +68,22 @@ export function Setup() {
   );
 }
 
+/** Whether this instance can email reset links (mail is set up); null while asking. */
+function usePasswordReset() {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    get<{ password_reset?: boolean }>("/api/v1/setup/status").then((r) => setOn(!!r.password_reset)).catch(() => setOn(false));
+  }, []);
+  return on;
+}
+
 export function Login() {
   const { refresh } = useApp();
   const nav = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const { busy, error, run } = useSubmit();
+  const canReset = usePasswordReset();
   return (
     <AuthCard title="Sign in" subtitle="Use the account your administrator created for you.">
       <form
@@ -91,7 +101,56 @@ export function Login() {
         <label className="field">Email<input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" autoFocus /></label>
         <label className="field">Password<input className="input" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
         <button type="submit" className="btn btn-primary btn-block" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
-        <p className="muted small" style={{ textAlign: "center" }}>Forgot your password? Ask a workspace admin for a reset link.</p>
+        {canReset === true && (
+          <p className="small" style={{ textAlign: "center" }}><Link to={email ? `/forgot?email=${encodeURIComponent(email)}` : "/forgot"}>Forgot your password?</Link></p>
+        )}
+        {canReset === false && <p className="muted small" style={{ textAlign: "center" }}>Forgot your password? Ask a workspace admin for a reset link.</p>}
+      </form>
+    </AuthCard>
+  );
+}
+
+export function ForgotPassword() {
+  const [params] = useSearchParams();
+  const [email, setEmail] = useState(params.get("email") ?? "");
+  const [sent, setSent] = useState<{ to: string; hours: number } | null>(null);
+  const { busy, error, run } = useSubmit();
+  const canReset = usePasswordReset();
+  if (canReset === null) return <div className="center-page"><Spinner /></div>;
+  if (!canReset)
+    return (
+      <AuthCard title="Reset your password" subtitle="This Prism can't email reset links.">
+        <p className="muted small" style={{ textAlign: "center" }}>Ask a workspace admin for a reset link.</p>
+        <Link to="/login" className="btn btn-block">Back to sign in</Link>
+      </AuthCard>
+    );
+  if (sent)
+    return (
+      <AuthCard title="Check your email">
+        <p className="muted" style={{ textAlign: "center" }}>
+          If <strong>{sent.to}</strong> is the address of a Prism account here, a link to choose a new password is on its way.
+          It works once, for {sent.hours === 1 ? "an hour" : `${sent.hours} hours`}.
+        </p>
+        <p className="muted small" style={{ textAlign: "center" }}>Nothing after a few minutes? Check your spam folder, or ask a workspace admin for a reset link.</p>
+        <Link to="/login" className="btn btn-block">Back to sign in</Link>
+      </AuthCard>
+    );
+  return (
+    <AuthCard title="Reset your password" subtitle="Enter your account's email address and we'll send you a link to choose a new password.">
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run(async () => {
+            const r = await post<{ expires_in_hours: number }>("/api/v1/auth/forgot", { email });
+            setSent({ to: email.trim(), hours: r.expires_in_hours });
+          });
+        }}
+      >
+        {error && <ErrorBox error={error} />}
+        <label className="field">Email<input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" autoFocus /></label>
+        <button type="submit" className="btn btn-primary btn-block" disabled={busy}>{busy ? "Sending…" : "Email me a link"}</button>
+        <p className="small" style={{ textAlign: "center" }}><Link to="/login">Back to sign in</Link></p>
       </form>
     </AuthCard>
   );
@@ -121,7 +180,7 @@ export function AcceptInvite() {
       </AuthCard>
     );
   if (!info) return <div className="center-page"><Spinner /></div>;
-  const reset = info.kind === "reset";
+  const reset = info.kind === "reset" || info.kind === "self_reset";
   return (
     <AuthCard
       title={reset ? "Choose a new password" : `Join ${info.workspace}`}

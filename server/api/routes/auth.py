@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from pydantic import BaseModel, Field
 
 from server.api.deps import (
@@ -17,8 +18,11 @@ from server.api.deps import (
 )
 from server.api.serializers import user_out, workspace_out
 from server.container import Services
-from server.errors import Unauthorized
-from server.services.auth import AuthService
+from server.errors import BadRequest, Unauthorized
+from server.services import account_mail, email
+from server.services.auth import SELF_RESET_HOURS, AuthService, IssuedReset
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1", tags=["auth"])
 
@@ -42,6 +46,10 @@ class PasswordIn(BaseModel):
 
 class ProfileIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
+
+
+class ForgotIn(BaseModel):
+    email: str = Field(max_length=320)
 
 
 class AcceptIn(BaseModel):
@@ -77,7 +85,11 @@ def me_payload(p: Principal) -> dict[str, Any]:
 @router.get("/setup/status")
 def setup_status(svc: Services = Depends(services)) -> dict[str, Any]:
     with svc.db.transaction() as s:
-        return {"needs_setup": AuthService.needs_setup(s)}
+        return {
+            "needs_setup": AuthService.needs_setup(s),
+            # The sign-in page offers "Forgot your password?" only when it can email a link.
+            "password_reset": email.is_configured(s),
+        }
 
 
 @router.post("/setup", status_code=201)
@@ -173,6 +185,41 @@ def change_password(
         assert u is not None
         svc.auth.change_password(s, u, body.current_password, body.new_password, p.session_token)
     return {"ok": True}
+
+
+def _send_reset(cfg: email.SmtpSettings, issued: IssuedReset, url: str) -> None:
+    try:
+        email.send(cfg, account_mail.reset_message(cfg, issued.email, url, hours=SELF_RESET_HOURS))
+    except email.EmailError as exc:
+        log.warning("Password reset email failed: %s", exc)
+    except Exception:
+        log.exception("Password reset email failed")
+
+
+@router.post("/auth/forgot", status_code=202)
+def forgot_password(
+    body: ForgotIn,
+    request: Request,
+    tasks: BackgroundTasks,
+    svc: Services = Depends(services),
+) -> dict[str, Any]:
+    """Email a reset link to the address, if an active account uses it.
+
+    The answer is the same whether or not one does, and the email goes out after the
+    response, so neither its content nor its timing says which addresses have accounts.
+    """
+    with svc.db.transaction() as s:
+        cfg = email.load(s, svc.secret_key)
+        if cfg is None:
+            raise BadRequest(
+                "Password reset by email is not set up here. Ask a workspace admin for a link."
+            )
+        issued = svc.auth.request_reset(s, body.email, ip=client_ip(request))
+    if issued is not None:
+        tasks.add_task(
+            _send_reset, cfg, issued, account_mail.link(svc.settings.base_url, issued.token)
+        )
+    return {"ok": True, "expires_in_hours": SELF_RESET_HOURS}
 
 
 @router.get("/invites/{token}")
