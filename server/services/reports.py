@@ -113,14 +113,11 @@ def _when(r: ReportSchedule) -> When:
     return When(r.frequency, r.hour, r.timezone, r.weekday, r.day)
 
 
-def clean(body: dict[str, Any]) -> dict[str, Any]:
-    """Check a schedule as entered; raise BadRequest saying what to fix."""
-    subject = str(body.get("subject") or "").strip()
-    if not subject or len(subject) > 200 or "\n" in subject or "\r" in subject:
-        raise BadRequest("Enter a subject of up to 200 characters on one line")
+def clean_recipients(raw: Any, what: str = "A report") -> list[str]:
+    """Email addresses as entered: checked, without duplicates (any case), 1 to 20 of them."""
     recipients: list[str] = []
-    for raw in body.get("recipients") or []:
-        addr = str(raw).strip()
+    for item in raw if isinstance(raw, list) else []:
+        addr = str(item).strip()
         if not addr:
             continue
         if len(addr) > 254 or not _ADDRESS.match(addr):
@@ -130,7 +127,16 @@ def clean(body: dict[str, Any]) -> dict[str, Any]:
     if not recipients:
         raise BadRequest("Add at least one recipient")
     if len(recipients) > MAX_RECIPIENTS:
-        raise BadRequest(f"A report can go to at most {MAX_RECIPIENTS} addresses")
+        raise BadRequest(f"{what} can go to at most {MAX_RECIPIENTS} addresses")
+    return recipients
+
+
+def clean(body: dict[str, Any]) -> dict[str, Any]:
+    """Check a schedule as entered; raise BadRequest saying what to fix."""
+    subject = str(body.get("subject") or "").strip()
+    if not subject or len(subject) > 200 or "\n" in subject or "\r" in subject:
+        raise BadRequest("Enter a subject of up to 200 characters on one line")
+    recipients = clean_recipients(body.get("recipients"))
     frequency = body.get("frequency")
     if frequency not in FREQUENCIES:
         raise BadRequest("Choose daily, weekly or monthly")
@@ -515,7 +521,7 @@ class Outcome:
     error: str | None = None
 
 
-def _deliver(svc: Any, report: Report, to: list[str], cfg: email.SmtpSettings) -> Outcome:
+def deliver(report: Report, to: list[str], cfg: email.SmtpSettings) -> Outcome:
     """One message per recipient, so they do not see each other and one refusal stops none."""
     sent, errors = 0, []
     for addr in to:
@@ -539,22 +545,24 @@ def _deliver(svc: Any, report: Report, to: list[str], cfg: email.SmtpSettings) -
     return Outcome(status, sent, detail)
 
 
-def _owner_actor(s: Session, r: ReportSchedule) -> Actor | None:
-    """The schedule's owner, if they may still explore this workspace."""
-    user = s.get(User, r.owner_id) if r.owner_id else None
+def owner_actor(
+    s: Session, owner_id: str | None, workspace_id: str, what: str = "report"
+) -> Actor | None:
+    """Who a report or alert runs as: its owner, if they may still explore the workspace."""
+    user = s.get(User, owner_id) if owner_id else None
     if user is None or not user.is_active:
         return None
     role = s.scalar(
         select(Membership.role).where(
-            Membership.user_id == user.id, Membership.workspace_id == r.workspace_id
+            Membership.user_id == user.id, Membership.workspace_id == workspace_id
         )
     )
     if role is None or Role(role) not in _EXPLORE_ROLES:
         return None
     return Actor(
         user_id=user.id,
-        label=f"{user.email} (report)",
-        workspace_id=r.workspace_id,
+        label=f"{user.email} ({what})",
+        workspace_id=workspace_id,
         role=Role(role),
         via="system",
     )
@@ -582,7 +590,7 @@ def send_now(svc: Any, a: Actor, report_id: str, *, only_me: bool) -> dict[str, 
         to = [me.email] if only_me and me is not None else list(r.recipients)
         report = build(svc, s, a, r, now)
         subject = r.subject
-    outcome = _deliver(svc, report, to, cfg)
+    outcome = deliver(report, to, cfg)
     with svc.db.transaction() as s:
         r = _get(s, a, report_id)
         if not only_me:
@@ -638,7 +646,7 @@ def _run_one(svc: Any, report_id: str, token: str, now: datetime) -> None:
         if FEATURE not in current_state(svc, s).plan.features:
             _pause(s, r, "Email reports are not included in the current plan.")
             return
-        actor = _owner_actor(s, r)
+        actor = owner_actor(s, r.owner_id, r.workspace_id)
         if actor is None:
             _pause(
                 s,
@@ -660,7 +668,7 @@ def _run_one(svc: Any, report_id: str, token: str, now: datetime) -> None:
             outcome = Outcome("failed", 0, str(exc))
         recipients = list(r.recipients)
     if outcome is None and report is not None and cfg is not None:
-        outcome = _deliver(svc, report, recipients, cfg)
+        outcome = deliver(report, recipients, cfg)
     assert outcome is not None
     _record(svc, report_id, token, outcome, actor)
 

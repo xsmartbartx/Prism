@@ -16,6 +16,7 @@ from sqlalchemy import (
     JSON,
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -256,9 +257,7 @@ class DatasetLink(Base):
     __tablename__ = "dataset_links"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    dataset_id: Mapped[str] = mapped_column(
-        ForeignKey(DATASET_FK, ondelete="CASCADE"), unique=True
-    )
+    dataset_id: Mapped[str] = mapped_column(ForeignKey(DATASET_FK, ondelete="CASCADE"), unique=True)
     workspace_id: Mapped[str] = mapped_column(
         ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
     )
@@ -287,9 +286,7 @@ class Binding(Base):
     __tablename__ = "bindings"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    dataset_id: Mapped[str] = mapped_column(
-        ForeignKey(DATASET_FK, ondelete="CASCADE"), index=True
-    )
+    dataset_id: Mapped[str] = mapped_column(ForeignKey(DATASET_FK, ondelete="CASCADE"), index=True)
     version: Mapped[int] = mapped_column(Integer)
     document: Mapped[dict[str, Any]] = mapped_column(JSON)
     content_hash: Mapped[str] = mapped_column(String(64))
@@ -327,9 +324,7 @@ class Chart(Base):
     workspace_id: Mapped[str] = mapped_column(
         ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
     )
-    dataset_id: Mapped[str] = mapped_column(
-        ForeignKey(DATASET_FK, ondelete="CASCADE"), index=True
-    )
+    dataset_id: Mapped[str] = mapped_column(ForeignKey(DATASET_FK, ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text, default="")
     query_spec: Mapped[dict[str, Any]] = mapped_column(JSON)
@@ -390,6 +385,42 @@ class ReportSchedule(Base):
     last_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     failures: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = _ts()
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)
+
+
+class Alert(Base):
+    """Emails people when a KPI crosses a threshold, and (optionally) when it is back.
+
+    Checked when the chart's dataset gets new data, and at least hourly (a KPI's latest full
+    period moves with the calendar). Only a crossing sends mail: ``state`` remembers which
+    side of the threshold the KPI was on. It runs with its owner's access, like reports.
+    """
+
+    __tablename__ = "alerts"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    chart_id: Mapped[str] = mapped_column(ForeignKey("charts.id", ondelete="CASCADE"), index=True)
+    measure: Mapped[str] = mapped_column(String(10))  # value | change
+    operator: Mapped[str] = mapped_column(String(10))  # above | below
+    threshold: Mapped[float] = mapped_column(Float)  # as shown: 25 means 25% for percentages
+    recipients: Mapped[list[str]] = mapped_column(JSON, default=list)
+    notify_recovery: Mapped[bool] = mapped_column(Boolean, default=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    owner_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    state: Mapped[str] = mapped_column(String(10), default="unknown")  # unknown | ok | triggered
+    last_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    last_text: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    data_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    last_checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    last_notified_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    failures: Mapped[int] = mapped_column(Integer, default=0)
+    lease_until: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    lease_token: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = _ts()
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)
 
