@@ -521,7 +521,7 @@ class Outcome:
     error: str | None = None
 
 
-def deliver(svc: Any, report: Report, to: list[str], cfg: email.SmtpSettings) -> Outcome:
+def deliver(report: Report, to: list[str], cfg: email.SmtpSettings) -> Outcome:
     """One message per recipient, so they do not see each other and one refusal stops none."""
     sent, errors = 0, []
     for addr in to:
@@ -590,7 +590,7 @@ def send_now(svc: Any, a: Actor, report_id: str, *, only_me: bool) -> dict[str, 
         to = [me.email] if only_me and me is not None else list(r.recipients)
         report = build(svc, s, a, r, now)
         subject = r.subject
-    outcome = deliver(svc, report, to, cfg)
+    outcome = deliver(report, to, cfg)
     with svc.db.transaction() as s:
         r = _get(s, a, report_id)
         if not only_me:
@@ -668,7 +668,7 @@ def _run_one(svc: Any, report_id: str, token: str, now: datetime) -> None:
             outcome = Outcome("failed", 0, str(exc))
         recipients = list(r.recipients)
     if outcome is None and report is not None and cfg is not None:
-        outcome = deliver(svc, report, recipients, cfg)
+        outcome = deliver(report, recipients, cfg)
     assert outcome is not None
     _record(svc, report_id, token, outcome, actor)
 

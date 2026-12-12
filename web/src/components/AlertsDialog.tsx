@@ -26,6 +26,77 @@ function Status({ a }: Readonly<{ a: Alert }>) {
   return <span className="muted">{a.last_checked_at ? a.last_text ?? "Checked" : "Not checked yet"}</span>;
 }
 
+function Now({ list }: Readonly<{ list: AlertList }>) {
+  const now = list.current;
+  if (!now) return list.current_error ? <p className="small" role="note" style={{ color: "var(--warning)", margin: 0 }}>{list.current_error}</p> : null;
+  return (
+    <p className="small" style={{ margin: 0 }}>
+      <span className="muted">Now: </span><strong>{now.label} {now.value_text}</strong>{now.period && <span className="muted"> in {now.period}</span>}
+      {now.change_text && <span className="muted"> · {now.change_text} vs {now.compared_with}</span>}
+    </p>
+  );
+}
+
+const validThreshold = (t: string): boolean => t.trim() !== "" && Number.isFinite(Number(t));
+
+function AlertForm({ form, now, busy, saving, onChange, onSave, onCancel }: Readonly<{
+  form: Form; now: Reading | null; busy: boolean; saving: boolean;
+  onChange: (patch: Partial<Form>) => void; onSave: () => void; onCancel: () => void;
+}>) {
+  const unit = form.measure === "change" ? (now?.change_unit.trim() ?? "%") : (now?.unit ?? "");
+  const thresholdOk = validThreshold(form.threshold);
+  return (
+    <div className="stack">
+      <div className="row" style={{ flexWrap: "wrap", alignItems: "flex-end" }}>
+        <label className="field" style={{ width: 170 }}>Alert when<select className="input" value={form.measure} onChange={(e) => onChange({ measure: e.target.value as Form["measure"] })}>
+          <option value="value">its value</option>
+          <option value="change" disabled={!now?.can_change}>its change{now?.can_change ? "" : " (needs Compare with)"}</option>
+        </select></label>
+        <label className="field" style={{ width: 130 }}>is<select className="input" value={form.operator} onChange={(e) => onChange({ operator: e.target.value as Form["operator"] })}>
+          <option value="below">below</option><option value="above">above</option>
+        </select></label>
+        <label className="field" style={{ width: 170 }}>Threshold{unit && <span className="hint">in {unit === "pp" ? "percentage points" : unit}</span>}
+          <input className="input" type="number" step="any" value={form.threshold} onChange={(e) => onChange({ threshold: e.target.value })} aria-invalid={form.threshold !== "" && !thresholdOk} />
+        </label>
+      </div>
+      {form.measure === "change" && <p className="muted small" style={{ margin: 0 }}>The change from the period the KPI compares with{now?.compared_with ? ` (now ${now.compared_with})` : ""}, as the KPI shows it. Use a negative number for a fall: below −10 means “fell by more than 10{unit}”.</p>}
+      <label className="field">Email<span className="hint">Addresses, one per line or separated by commas (up to 20).</span>
+        <textarea className="input" rows={2} value={form.recipients} onChange={(e) => onChange({ recipients: e.target.value })} placeholder="ada@example.com" />
+      </label>
+      <label className="check"><input type="checkbox" checked={form.notify_recovery} onChange={(e) => onChange({ notify_recovery: e.target.checked })} /> Also email when it is back</label>
+      <p className="muted small">Checked whenever the data changes, and at least hourly. An email goes out when the KPI crosses the threshold, not on every check. It runs with your access.</p>
+      <div className="row">
+        <button className="btn btn-primary" onClick={onSave} disabled={busy || !thresholdOk || !form.recipients.trim()} aria-busy={saving}>{form.id ? "Save" : "Set alert"}</button>
+        <button className="btn" onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+function AlertRow({ a, busy, onToggle, onEdit, onDelete }: Readonly<{
+  a: Alert; busy: boolean; onToggle: () => void; onEdit: () => void; onDelete: () => void;
+}>) {
+  const to = a.recipients.length === 1 ? a.recipients[0] : `${a.recipients.length} people`;
+  return (
+    <div className="card" style={{ padding: "10px 12px" }}>
+      <div className="row-between" style={{ alignItems: "flex-start", gap: 12 }}>
+        <div className="small stack" style={{ gap: 2, minWidth: 0 }}>
+          <strong style={{ fontSize: 14 }}>{a.description}</strong>
+          <span>Emails {to}{a.notify_recovery ? ", and again when it is back" : ""}</span>
+          <span><Status a={a} />{a.last_text && a.enabled && a.state !== "unknown" && <span className="muted"> · {a.last_text}</span>}</span>
+          {a.last_checked_at && <span className="muted">Checked {fmtDate(a.last_checked_at, true)}{a.last_notified_at && ` · last email ${fmtDate(a.last_notified_at, true)}`}</span>}
+          {a.last_error && <span style={{ color: "var(--warning)" }} role="note">{a.last_error}</span>}
+        </div>
+        <div className="row" style={{ flexWrap: "nowrap", gap: 4 }}>
+          <button className="btn btn-sm btn-ghost btn-icon" disabled={busy} onClick={onToggle} aria-label={a.enabled ? "Pause" : "Resume"} title={a.enabled ? "Pause" : "Resume"}>{a.enabled ? <Pause size={14} /> : <Play size={14} />}</button>
+          <button className="btn btn-sm btn-ghost btn-icon" disabled={busy} onClick={onEdit} aria-label="Edit"><Pencil size={14} /></button>
+          <button className="btn btn-sm btn-ghost btn-icon" disabled={busy} onClick={onDelete} aria-label="Delete"><Trash2 size={14} /></button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function AlertsDialog({ chartId, name, onClose }: Readonly<{ chartId: string; name: string; onClose: () => void }>) {
   const { me, toast } = useApp();
   const [list, setList] = useState<AlertList | null>(null);
@@ -76,48 +147,14 @@ export default function AlertsDialog({ chartId, name, onClose }: Readonly<{ char
   });
 
   const set = (patch: Partial<Form>) => setForm((f) => (f ? { ...f, ...patch } : f));
-  const unit = form?.measure === "change" ? (now?.change_unit.trim() ?? "%") : (now?.unit ?? "");
-  const thresholdOk = form !== null && form.threshold.trim() !== "" && Number.isFinite(Number(form.threshold));
 
   return (
     <Modal title={`Alerts on “${name}”`} onClose={onClose} wide>
       {list === null ? <Spinner /> : (
         <div className="stack">
-          {now ? (
-            <p className="small" style={{ margin: 0 }}>
-              <span className="muted">Now: </span><strong>{now.label} {now.value_text}</strong>{now.period && <span className="muted"> in {now.period}</span>}
-              {now.change_text && <span className="muted"> · {now.change_text} vs {now.compared_with}</span>}
-            </p>
-          ) : list.current_error && <p className="small" role="note" style={{ color: "var(--warning)", margin: 0 }}>{list.current_error}</p>}
+          <Now list={list} />
           {form ? (
-            <div className="stack">
-              <div className="row" style={{ flexWrap: "wrap", alignItems: "flex-end" }}>
-                <label className="field" style={{ width: 170 }}>Alert when
-                  <select className="input" value={form.measure} onChange={(e) => set({ measure: e.target.value as Form["measure"] })}>
-                    <option value="value">its value</option>
-                    <option value="change" disabled={!now?.can_change}>its change{now?.can_change ? "" : " (needs Compare with)"}</option>
-                  </select>
-                </label>
-                <label className="field" style={{ width: 130 }}>is
-                  <select className="input" value={form.operator} onChange={(e) => set({ operator: e.target.value as Form["operator"] })}>
-                    <option value="below">below</option><option value="above">above</option>
-                  </select>
-                </label>
-                <label className="field" style={{ width: 170 }}>Threshold{unit && <span className="hint">in {unit === "pp" ? "percentage points" : unit}</span>}
-                  <input className="input" type="number" step="any" value={form.threshold} onChange={(e) => set({ threshold: e.target.value })} aria-invalid={form.threshold !== "" && !thresholdOk} />
-                </label>
-              </div>
-              {form.measure === "change" && <p className="muted small" style={{ margin: 0 }}>The change from the period the KPI compares with{now?.compared_with ? ` (now ${now.compared_with})` : ""}, as the KPI shows it. Use a negative number for a fall: below −10 means “fell by more than 10{unit}”.</p>}
-              <label className="field">Email<span className="hint">Addresses, one per line or separated by commas (up to 20).</span>
-                <textarea className="input" rows={2} value={form.recipients} onChange={(e) => set({ recipients: e.target.value })} placeholder="ada@example.com" />
-              </label>
-              <label className="check"><input type="checkbox" checked={form.notify_recovery} onChange={(e) => set({ notify_recovery: e.target.checked })} /> Also email when it is back</label>
-              <p className="muted small">Checked whenever the data changes, and at least hourly. An email goes out when the KPI crosses the threshold, not on every check. It runs with your access.</p>
-              <div className="row">
-                <button className="btn btn-primary" onClick={save} disabled={busy !== null || !thresholdOk || !form.recipients.trim()} aria-busy={busy === "save"}>{form.id ? "Save" : "Set alert"}</button>
-                <button className="btn" onClick={() => setForm(null)}>Cancel</button>
-              </div>
-            </div>
+            <AlertForm form={form} now={now} busy={busy !== null} saving={busy === "save"} onChange={set} onSave={save} onCancel={() => setForm(null)} />
           ) : (
             <>
               {!list.available && <div className="alert alert-info">Data alerts are part of the Pro and Business plans (Settings → License).</div>}
@@ -125,22 +162,7 @@ export default function AlertsDialog({ chartId, name, onClose }: Readonly<{ char
               {list.alerts.length === 0 ? (
                 <p className="muted small">Get an email when this KPI goes above or below a number, for example when revenue falls under target.</p>
               ) : list.alerts.map((a) => (
-                <div key={a.id} className="card" style={{ padding: "10px 12px" }}>
-                  <div className="row-between" style={{ alignItems: "flex-start", gap: 12 }}>
-                    <div className="small stack" style={{ gap: 2, minWidth: 0 }}>
-                      <strong style={{ fontSize: 14 }}>{a.description}</strong>
-                      <span>Emails {a.recipients.length === 1 ? a.recipients[0] : `${a.recipients.length} people`}{a.notify_recovery ? ", and again when it is back" : ""}</span>
-                      <span><Status a={a} />{a.last_text && a.enabled && a.state !== "unknown" && <span className="muted"> · {a.last_text}</span>}</span>
-                      {a.last_checked_at && <span className="muted">Checked {fmtDate(a.last_checked_at, true)}{a.last_notified_at && ` · last email ${fmtDate(a.last_notified_at, true)}`}</span>}
-                      {a.last_error && <span style={{ color: "var(--warning)" }} role="note">{a.last_error}</span>}
-                    </div>
-                    <div className="row" style={{ flexWrap: "nowrap", gap: 4 }}>
-                      <button className="btn btn-sm btn-ghost btn-icon" disabled={busy !== null} onClick={() => toggle(a)} aria-label={a.enabled ? "Pause" : "Resume"} title={a.enabled ? "Pause" : "Resume"}>{a.enabled ? <Pause size={14} /> : <Play size={14} />}</button>
-                      <button className="btn btn-sm btn-ghost btn-icon" disabled={busy !== null} onClick={() => setForm(edit(a))} aria-label="Edit"><Pencil size={14} /></button>
-                      <button className="btn btn-sm btn-ghost btn-icon" disabled={busy !== null} onClick={() => setRemoving(a)} aria-label="Delete"><Trash2 size={14} /></button>
-                    </div>
-                  </div>
-                </div>
+                <AlertRow key={a.id} a={a} busy={busy !== null} onToggle={() => toggle(a)} onEdit={() => setForm(edit(a))} onDelete={() => setRemoving(a)} />
               ))}
               <div><button className="btn btn-primary" disabled={!list.available} onClick={() => setForm(fresh())}><Plus size={16} /> New alert</button></div>
             </>

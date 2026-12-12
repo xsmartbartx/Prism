@@ -103,11 +103,10 @@ def test_clean() -> None:
     ):
         with pytest.raises(BadRequest, match=why):
             alerts.clean({"operator": "below", "threshold": 10, "recipients": ["a@b.co"], **bad}, u)
+    no_compare = alerts.units(_view())
+    change = {"measure": "change", "operator": "below", "threshold": -5, "recipients": ["a@b.co"]}
     with pytest.raises(BadRequest, match="Compare with"):
-        alerts.clean(
-            {"measure": "change", "operator": "below", "threshold": -5, "recipients": ["a@b.co"]},
-            alerts.units(_view()),
-        )
+        alerts.clean(change, no_compare)
 
 
 def test_compose() -> None:

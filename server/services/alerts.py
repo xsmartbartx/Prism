@@ -93,6 +93,26 @@ def _number(v: Any) -> float | None:
     return x if math.isfinite(x) else None
 
 
+def _change(value: float | None, previous: float | None, pct: bool) -> float | None:
+    """Percentage points for a percentage, else the relative change in %; none from zero."""
+    if value is None or previous is None:
+        return None
+    if pct:
+        return (value - previous) * 100
+    return (value - previous) / abs(previous) * 100 if previous != 0 else None
+
+
+def _latest(
+    view: ViewSpec, rows: list[dict[str, Any]], u: Units
+) -> tuple[float | None, str | None, str | None, float | None]:
+    """A KPI over time: its latest value, period, the period compared with, and the change."""
+    fig = kpi_figures(view, rows)
+    if fig is None:
+        return None, None, None, None
+    change = _change(fig.value, fig.previous, u.unit == "%") if u.can_change else None
+    return fig.value, fig.period, fig.compared_with or None, change
+
+
 def read(view: ViewSpec, rows: list[dict[str, Any]]) -> Reading:
     """The KPI's latest value and its change, as its tile shows them."""
     if view.mark != MarkType.KPI:
@@ -104,15 +124,7 @@ def read(view: ViewSpec, rows: list[dict[str, Any]]) -> Reading:
     compared_with: str | None = None
     change: float | None = None
     if view.encoding_for(EncodingChannel.X) is not None:
-        fig = kpi_figures(view, rows)
-        raw = fig.value if fig else None
-        period = fig.period if fig else None
-        compared_with = (fig.compared_with or None) if fig else None
-        if fig and fig.value is not None and fig.previous is not None and u.can_change:
-            if pct:
-                change = (fig.value - fig.previous) * 100
-            elif fig.previous != 0:
-                change = (fig.value - fig.previous) / abs(fig.previous) * 100
+        raw, period, compared_with, change = _latest(view, rows, u)
     else:
         ye = view.encoding_for(EncodingChannel.Y)
         raw = _number(rows[0].get(ye.field)) if rows and ye else None
@@ -430,14 +442,8 @@ def _pause(s: Session, al: Alert, reason: str) -> None:
     )
 
 
-def _decide(svc: Any, s: Session, al: Alert, actor: Actor, chart: Chart) -> Check:
-    ds = s.get(Dataset, chart.dataset_id)
-    check = Check(data_version=ds.current_version_id if ds else None)
-    try:
-        reading = current(svc, s, actor, chart)
-    except PrismError as exc:  # the chart no longer runs, or is no longer a KPI
-        check.error = str(exc)
-        return check
+def _judge(al: Alert, reading: Reading, check: Check) -> None:
+    """Where the KPI stands against the threshold, and which email, if any, that calls for."""
     value = measured(reading, al.measure)
     if value is None:
         check.text = (
@@ -445,7 +451,7 @@ def _decide(svc: Any, s: Session, al: Alert, actor: Actor, chart: Chart) -> Chec
             if al.measure == "change" and reading.value is not None
             else "The KPI has no value"
         )
-        return check
+        return
     hit = crossed(value, al.operator, al.threshold)
     check.value = value
     check.text = reading.value_text + (f" in {reading.period}" if reading.period else "")
@@ -456,11 +462,18 @@ def _decide(svc: Any, s: Session, al: Alert, actor: Actor, chart: Chart) -> Chec
         check.notify = "triggered"
     elif not hit and al.state == "triggered" and al.notify_recovery:
         check.notify = "recovered"
-    if check.notify is None:
-        return check
+
+
+def _decide(svc: Any, s: Session, al: Alert, actor: Actor, chart: Chart) -> Check:
+    ds = s.get(Dataset, chart.dataset_id)
+    check = Check(data_version=ds.current_version_id if ds else None)
     try:
+        reading = current(svc, s, actor, chart)
+        _judge(al, reading, check)
+        if check.notify is None:
+            return check
         cfg = email.load(s, svc.secret_key)
-    except PrismError as exc:
+    except PrismError as exc:  # the chart no longer runs or is no longer a KPI; bad mail settings
         check.error = str(exc)
         return check
     if cfg is None:
@@ -505,7 +518,7 @@ def _check_one(svc: Any, alert_id: str, token: str) -> None:
             return
         check = _decide(svc, s, al, actor, chart)
     if check.message is not None and check.cfg is not None:
-        check.outcome = reports.deliver(svc, check.message, list(check.recipients), check.cfg)
+        check.outcome = reports.deliver(check.message, list(check.recipients), check.cfg)
         if check.outcome.status == "failed":
             check.error = f"The email was not sent. {check.outcome.error}"
     _record(svc, alert_id, token, check, actor)
