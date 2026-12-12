@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AreaChart, BarChart3, Copy, Download, Grid3x3, ImageDown, Hash, LineChart, PieChart, Plus, Save, ScatterChart, Share2, Sparkles, Table2, Trash2, Wand2, X } from "lucide-react";
+import { AreaChart, BarChart3, Bell, Copy, Download, Grid3x3, ImageDown, Hash, LineChart, PieChart, Plus, Save, ScatterChart, Share2, Sparkles, Table2, Trash2, Wand2, X } from "lucide-react";
 import { can, del, download, get, post, put, type Aggregation, type Chart, type ColumnContract, type Dataset, type Filter, type QueryResult, type QuerySpec, type ViewSpec, datasetFields } from "../api";
 import { effectiveTheme, useApp, useLoad } from "../app-state";
+import AlertsDialog from "../components/AlertsDialog";
 import ShareDialog from "../components/ShareDialog";
 import { copyImage, imageName, saveBlob, svgToPng } from "../image";
 import { ChartSvg, Confirm, DataTable, ErrorBox, PageLoading, TypeDot } from "../components/ui";
@@ -188,6 +189,7 @@ export default function ChartBuilder() {
   const [showData, setShowData] = useState(false);
   const [saving, setSaving] = useState(false);
   const [share, setShare] = useState(false);
+  const [alerting, setAlerting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const seq = useRef(0);
@@ -316,6 +318,7 @@ export default function ChartBuilder() {
           )}
           {chart && <button className="btn" onClick={() => download(`/api/v1/charts/${chart.id}/export?format=svg`).catch((e) => toast(e.message, "error"))}><Download size={16} /> SVG</button>}
           {chart && <button className="btn" onClick={() => download(`/api/v1/charts/${chart.id}/export?format=xlsx`).catch((e) => toast(e.message, "error"))}><Download size={16} /> Data</button>}
+          {chart && editable && chart.view.mark === "kpi" && <button className="btn" onClick={() => setAlerting(true)} title="Email people when this KPI goes above or below a number"><Bell size={16} /> Alerts</button>}
           {chart && editable && <button className="btn" onClick={() => setShare(true)}><Share2 size={16} /> Share</button>}
           {chart && editable && <button className="btn btn-ghost btn-icon" aria-label="Delete chart" onClick={() => setConfirmDelete(true)}><Trash2 size={16} /></button>}
           {editable && <button className="btn btn-primary" onClick={save} disabled={saving || !!previewError}><Save size={16} /> {saving ? "Saving…" : "Save"}</button>}
@@ -574,6 +577,7 @@ export default function ChartBuilder() {
         </div>
       </div>
 
+      {alerting && chart && <AlertsDialog chartId={chart.id} name={chart.name} onClose={() => setAlerting(false)} />}
       {share && chart && <ShareDialog type="chart" id={chart.id} name={chart.name} onClose={() => setShare(false)} />}
       {confirmDelete && chart && (
         <Confirm

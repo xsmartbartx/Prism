@@ -90,6 +90,7 @@ PLANS: dict[str, Plan] = {
                 "audit_export",
                 "scheduled_refresh",
                 "email_reports",
+                "alerts",
             }
         ),
     ),
@@ -110,6 +111,7 @@ PLANS: dict[str, Plan] = {
                 "audit_export",
                 "scheduled_refresh",
                 "email_reports",
+                "alerts",
                 "priority_support",
             }
         ),
@@ -123,6 +125,7 @@ FEATURE_NAMES = {
     "audit_export": "Audit log export",
     "scheduled_refresh": "Scheduled refresh from links",
     "email_reports": "Scheduled email reports",
+    "alerts": "Data alerts",
 }
 
 

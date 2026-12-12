@@ -232,6 +232,17 @@ The message shows each chart's figures as the dashboard shows them: a KPI's valu
 
 A report is sent with the access of the person who last saved it. If they leave the workspace or can no longer explore it, the report pauses rather than sending as them, until someone who can saves it again. **Preview** sends it to you now, without changing the schedule. The send button emails everyone at once. Each report shows when it last ran and why it failed, if it did. One refused address does not stop the others. After five failures in a row, the report pauses. Creating, changing, sending and removing reports are recorded in the audit log.
 
+### Alerts on a KPI
+
+**Alerts** on a saved KPI chart emails people when the number crosses a threshold (Pro and Business; mail must be set up under *Settings → Email*). The dialog shows the KPI now (*Revenue 34,865.03 in Sep 2026 · -7.6% vs Sep 2025*). Choose:
+
+- **Alert when** its **value**, or its **change** on the period the KPI compares with (only when the KPI has **Compare with** set), **is above** or **below** a **threshold**, in the units the KPI shows: *25* for 25%, and percentage points for the change of a percentage. A fall is a negative change: *change below -10* means it fell by more than 10%.
+- **Email**: up to 20 addresses. **Also email when it is back** sends a second message when the KPI returns to the right side of the threshold.
+
+Prism checks the alert whenever the dataset's data changes (an upload, a refresh) and at least every hour, and emails once when the KPI crosses, not at every check. The email gives the value, the period, the change, and a link to the chart. Each alert shows its state: *Watching*, *Alerting* (it has crossed), *Paused*, or *Failed* with the reason. An email that could not be sent is tried again at the next check; after five failures in a row the alert pauses.
+
+Like reports, an alert runs with the access of the person who last saved it, and pauses if they can no longer explore the workspace. Alerts are deleted with their chart. Creating, changing and removing alerts, and every alert sent, are recorded in the audit log.
+
 ## Forgot your password
 
 On the sign-in page, click **Forgot your password?**, enter your email address and click **Email me a link**. The link lets you choose a new password once, within an hour, and signs you out on other devices. Nothing arrives? Check your spam folder, or ask a workspace admin: **Members → Reset link** sends a link too. If the sign-in page asks you to contact an admin instead, your Prism has no email set up.

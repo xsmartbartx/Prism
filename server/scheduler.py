@@ -1,8 +1,9 @@
-"""Background thread that runs scheduled link refreshes and emailed reports.
+"""Background thread that runs scheduled link refreshes, data alerts and emailed reports.
 
-Prism serves with one worker per process, so a thread is enough. Each round
-claims due work with a lease in the database (``links.run_due``, ``reports.run_due``),
-so several processes sharing a database never refresh a link or send a report twice.
+Prism serves with one worker per process, so a thread is enough. Each round claims due work
+with a lease in the database (``links.run_due``, ``alerts.run_due``, ``reports.run_due``),
+so several processes sharing a database never refresh a link or send an email twice.
+Alerts run after refreshes, so new data is checked in the same round.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ import logging
 import threading
 from typing import Any
 
-from server.services import links, reports
+from server.services import alerts, links, reports
 
 log = logging.getLogger("prism.scheduler")
 
@@ -27,7 +28,8 @@ class Scheduler:
         self._thread = threading.Thread(target=self._run, name="prism-scheduler", daemon=True)
         self._thread.start()
         log.info(
-            "Scheduler is on: refreshes and emailed reports (checks every %.0f s)", self.interval_s
+            "Scheduler is on: refreshes, data alerts and emailed reports (checks every %.0f s)",
+            self.interval_s,
         )
 
     def stop(self, timeout: float = 10.0) -> None:
@@ -37,7 +39,11 @@ class Scheduler:
 
     def _run(self) -> None:
         while not self._stop.wait(self.interval_s):
-            for name, run_due in (("refresh", links.run_due), ("report", reports.run_due)):
+            for name, run_due in (
+                ("refresh", links.run_due),
+                ("alert", alerts.run_due),
+                ("report", reports.run_due),
+            ):
                 try:
                     # Work through a backlog in batches, but stop promptly on shutdown.
                     for _ in range(20):

@@ -225,6 +225,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None) 
 
     from server.api.routes import (
         admin,
+        alerts,
         auth,
         charts,
         datasets,
@@ -243,6 +244,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None) 
         datasets.router,
         charts.router,
         reports.router,
+        alerts.router,
         admin.router,
         public.router,
     ):

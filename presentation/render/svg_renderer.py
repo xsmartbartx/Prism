@@ -138,6 +138,11 @@ class KpiFigures:
     delta: str  # "▲ 12.4% vs Sep 2026 (162,100)", "No data for … to compare with", or ""
     good: bool | None  # whether the change is good news (None: no change or no comparison)
     sentence: str  # "Revenue: 182,201 in Oct 2026, up 12.4% from 162,100 in Sep 2026."
+    value: float | None = None  # the latest period's number
+    previous: float | None = None  # the period compared with (None: no comparison or no data)
+    name: str = ""  # "Revenue"
+    period: str = ""  # "Oct 2026"
+    compared_with: str = ""  # "Sep 2026" (or "Oct 2025" against last year); "" without compare
 
 
 def kpi_figures(spec: ViewSpec, rows: list[dict[str, Any]]) -> KpiFigures | None:
@@ -176,8 +181,11 @@ def kpi_figures(spec: ViewSpec, rows: list[dict[str, Any]]) -> KpiFigures | None
 
     name = (ye.label or None) or spec.title or ye.field
     delta, good, said = "", None, ""
+    prev: float | None = None
+    compared_with = ""
     if spec.compare and value is not None:  # without a latest value, "–" says it all
         ref = _shift_period(latest, grain, spec.compare)
+        compared_with = period(ref)
         prev = points.get(ref)
         if prev is None:
             delta = f"No data for {period(ref)} to compare with"
@@ -213,6 +221,11 @@ def kpi_figures(spec: ViewSpec, rows: list[dict[str, Any]]) -> KpiFigures | None
         delta=delta,
         good=good,
         sentence=f"{name}: {text} in {period(latest)}{said}.",
+        value=value,
+        previous=prev,
+        name=name,
+        period=period(latest),
+        compared_with=compared_with,
     )
 
 
