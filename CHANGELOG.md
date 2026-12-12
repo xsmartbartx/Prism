@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.21.0 — 2026-12-12
 
 - Data alerts: **Alerts** on a saved KPI chart emails up to 20 people when the KPI goes above or below a threshold, by its value or by its change on the period it compares with (Pro and Business, once mail is set up under **Settings → Email**). Thresholds are in the units shown (25 for 25%, percentage points for the change of a percentage). Prism checks each alert when its dataset's data changes and at least hourly, emails once when the KPI crosses, and, if asked, once more when it is back. The email gives the value, period and change, and links to the chart. An alert runs with the access of the person who last saved it, pauses if they can no longer explore the workspace or after five failures in a row, and is deleted with its chart. Changes and alerts sent are audited. Adds migration `0008`.
 
