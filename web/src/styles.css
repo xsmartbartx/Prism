@@ -33,7 +33,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-theme="light"]):not([data-nx-theme]) {
     --bg: #0b0d12;
     --surface: #12151c;
     --surface-2: #181c25;
@@ -59,7 +59,7 @@
   }
 }
 
-:root[data-theme="dark"] {
+:is(:root[data-theme="dark"], :root[data-nx-theme="dark"]:not([data-theme="light"])) {
   --bg: #0b0d12;
   --surface: #12151c;
   --surface-2: #181c25;
@@ -239,6 +239,8 @@ table.table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .spinner { width: 18px; height: 18px; border: 2px solid var(--border-strong); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .center-page { min-height: 100%; display: grid; place-items: center; padding: 24px; }
+/* Under the NEXORA top bar and local nav (100px), above the NEXORA footer. */
+.auth-page { min-height: calc(100dvh - 100px); padding: 48px 24px; }
 .skeleton { background: linear-gradient(90deg, var(--surface-2), var(--surface-3), var(--surface-2)); background-size: 200% 100%; animation: shimmer 1.2s infinite; border-radius: var(--radius-sm); }
 @keyframes shimmer { to { background-position: -200% 0; } }
 
@@ -290,15 +292,15 @@ button.chip:hover { border-color: var(--accent); }
 .t-integer, .t-float { background: #e5f7ec; color: #17803d; }
 .t-date { background: #fff1e0; color: #b45d00; }
 .t-boolean { background: #f3e8ff; color: #7c3aed; }
-:root[data-theme="dark"] .t-string { background: #10243f; color: #79b8ff; }
-:root[data-theme="dark"] .t-integer, :root[data-theme="dark"] .t-float { background: #0f2a1a; color: #56d364; }
-:root[data-theme="dark"] .t-date { background: #2e1f0b; color: #f0a54a; }
-:root[data-theme="dark"] .t-boolean { background: #24133d; color: #c297ff; }
+:is(:root[data-theme="dark"], :root[data-nx-theme="dark"]:not([data-theme="light"])) .t-string { background: #10243f; color: #79b8ff; }
+:is(:root[data-theme="dark"], :root[data-nx-theme="dark"]:not([data-theme="light"])) .t-integer, :is(:root[data-theme="dark"], :root[data-nx-theme="dark"]:not([data-theme="light"])) .t-float { background: #0f2a1a; color: #56d364; }
+:is(:root[data-theme="dark"], :root[data-nx-theme="dark"]:not([data-theme="light"])) .t-date { background: #2e1f0b; color: #f0a54a; }
+:is(:root[data-theme="dark"], :root[data-nx-theme="dark"]:not([data-theme="light"])) .t-boolean { background: #24133d; color: #c297ff; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .t-string { background: #10243f; color: #79b8ff; }
-  :root:not([data-theme="light"]) .t-integer, :root:not([data-theme="light"]) .t-float { background: #0f2a1a; color: #56d364; }
-  :root:not([data-theme="light"]) .t-date { background: #2e1f0b; color: #f0a54a; }
-  :root:not([data-theme="light"]) .t-boolean { background: #24133d; color: #c297ff; }
+  :root:not([data-theme="light"]):not([data-nx-theme]) .t-string { background: #10243f; color: #79b8ff; }
+  :root:not([data-theme="light"]):not([data-nx-theme]) .t-integer, :root:not([data-theme="light"]):not([data-nx-theme]) .t-float { background: #0f2a1a; color: #56d364; }
+  :root:not([data-theme="light"]):not([data-nx-theme]) .t-date { background: #2e1f0b; color: #f0a54a; }
+  :root:not([data-theme="light"]):not([data-nx-theme]) .t-boolean { background: #24133d; color: #c297ff; }
 }
 
 /* ---------- Dashboard grid ---------- */
