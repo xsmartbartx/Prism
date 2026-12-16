@@ -2,11 +2,14 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { get, post } from "../api";
 import { useApp } from "../app-state";
+import { NexoraFooter, ProductBar } from "../components/NexoraChrome";
 import { ErrorBox, Logo, Spinner } from "../components/ui";
 
 function AuthCard({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return (
-    <div className="center-page">
+    <>
+      <ProductBar />
+      <main id="main" className="center-page auth-page">
       <div className="card auth-card">
         <div className="card-pad stack">
           <div className="auth-logo"><Logo size={32} /> Prism</div>
@@ -17,7 +20,9 @@ function AuthCard({ title, subtitle, children }: { title: string; subtitle?: str
           {children}
         </div>
       </div>
-    </div>
+      </main>
+      <NexoraFooter />
+    </>
   );
 }
 

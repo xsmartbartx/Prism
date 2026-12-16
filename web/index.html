@@ -6,6 +6,11 @@
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Prism</title>
+    <!-- The NEXORA top bar and footer (src/components/NexoraChrome.tsx); public/nexora-chrome/ is a
+         copy of the vendored chrome from the NEXORA repository. The theme script runs first. -->
+    <script src="/nexora-chrome/nexora-theme-system.js"></script>
+    <link rel="stylesheet" href="/nexora-chrome/nexora-chrome.css" />
+    <script src="/nexora-chrome/nexora-chrome.js" defer></script>
   </head>
   <body>
     <div id="root"></div>
