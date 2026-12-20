@@ -56,6 +56,9 @@ class ImportProposal:
     sheet: str | None = None
     delimiter: str | None = None
     encoding: str | None = None
+    # True when a person picked the locale. The review screen sends the locale back
+    # only then, so a detected locale is never mistaken for a decision.
+    locale_chosen: bool = False
 
     @property
     def needs_review(self) -> bool:
@@ -226,7 +229,7 @@ _COMPACT_DATE = re.compile(r"^(?:19|20)\d{6}$")
 def looks_like_compact_dates(values: list[str]) -> bool:
     """True when every value is a valid YYYYMMDD date between 1900 and 2099."""
     sample = [v.strip() for v in values[:1000] if v.strip()]
-    if len(sample) < 3:
+    if not sample:
         return False
     for v in sample:
         if not _COMPACT_DATE.match(v):
@@ -303,6 +306,7 @@ def build_proposal(
             sheet=sheet,
             delimiter=delimiter,
             encoding=encoding,
+            locale_chosen=locale is not None,
         )
 
     names = normalize_names(header_cells, width)
@@ -403,4 +407,5 @@ def build_proposal(
         sheet=sheet,
         delimiter=delimiter,
         encoding=encoding,
+        locale_chosen=locale is not None,
     )

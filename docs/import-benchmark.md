@@ -8,7 +8,8 @@ codes with leading zeros, null markers, mixed columns, legacy encodings), each g
 Every file goes through the same detection the import screen uses, and every column is sorted into one outcome:
 
 - **correct**: the right type (and day/month order for dates), with no flag;
-- **flagged**: marked for review, so a person decides before anything is published;
+- **flagged**: shown with a warning on the review screen, so the person publishing sees it. Prism does not
+  pick for them, and it does not block publishing either: the person can keep the proposal as it is;
 - **kept as text**: a number or date proposed as text, so nothing is altered but the column is less useful;
 - **silent error**: a wrong type or date order with no flag. This is the outcome Prism promises to avoid.
 

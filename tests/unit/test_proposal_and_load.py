@@ -235,3 +235,13 @@ class TestAmbiguousDatesAndBigNumbers:
         col = build_proposal(rows).columns[0]
         assert col.type == "integer"
         assert not col.ambiguous
+
+    def test_two_compact_dates_are_enough_to_flag(self) -> None:
+        rows = [["Date"], ["20260908"], ["20250131"]]
+        assert build_proposal(rows).columns[0].ambiguous
+
+    def test_locale_chosen_records_who_picked_the_locale(self) -> None:
+        rows = [["Date"], ["03/04/2026"], ["01/02/2025"]]
+        assert not build_proposal(rows).locale_chosen
+        assert build_proposal(rows, locale="en_GB").locale_chosen
+        assert build_proposal(rows, locale="en_GB").to_dict()["locale_chosen"]

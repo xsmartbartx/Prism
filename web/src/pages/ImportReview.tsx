@@ -46,7 +46,6 @@ export default function ImportReview() {
   const p = imp?.proposal;
   const ambiguous = cols.filter((c) => c.include && c.ambiguous);
 
-  const localeChosen = useRef(false);
   const repropose = async (changes: { sheet?: string | null; header_row?: number | null; locale?: string | null }) => {
     if (!imp) return;
     setBusy(true);
@@ -54,9 +53,10 @@ export default function ImportReview() {
       const updated = await post<ImportRec>(`/api/v1/imports/${imp.id}/propose`, {
         sheet: changes.sheet ?? p?.sheet ?? null,
         header_row: changes.header_row === undefined ? p?.header_row : changes.header_row,
-        // Send the locale only once a person picked it: a detected locale sent back
-        // would read as a decision and hide the "day and month can't be told apart" flag.
-        locale: changes.locale ?? (localeChosen.current ? p?.locale : null) ?? null,
+        // Send the locale only once a person picked it (the server records that in
+        // locale_chosen): a detected locale sent back would read as a decision and hide
+        // the "day and month can't be told apart" flag.
+        locale: changes.locale ?? (p?.locale_chosen ? p.locale : null) ?? null,
       });
       setData(updated);
     } catch (e) {
@@ -165,7 +165,7 @@ export default function ImportReview() {
             </label>
             <label className="field">
               Number &amp; date format{" "}
-              <select className="input" value={p.locale} disabled={busy} onChange={(e) => { localeChosen.current = true; void repropose({ locale: e.target.value }); }}>
+              <select className="input" value={p.locale} disabled={busy} onChange={(e) => void repropose({ locale: e.target.value })}>
                 {LOCALES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </label>
