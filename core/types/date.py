@@ -13,6 +13,9 @@ from core.errors import ParseError
 from core.types.base import DataType
 
 # Common date format patterns (month-first ordering, used by US locales)
+_EXCEL_FIRST_SERIAL = 60
+_EXCEL_LAST_SERIAL = 2958465  # 9999-12-31
+
 DATE_FORMATS: list[str] = [
     "%Y-%m-%d",       # 2026-09-08 (ISO 8601)
     "%Y/%m/%d",       # 2026/09/08
@@ -76,17 +79,19 @@ class DateType(DataType):
         if not cleaned:
             raise ParseError("Cannot parse empty string as date")
 
-        # Try Excel serial number (integer >= 60 is a date serial)
+        # Try Excel serial number (integer >= 60 is a date serial). Excel's last date,
+        # 9999-12-31, is serial 2958465; a bigger integer (an account number, a
+        # population) is not a date, and timedelta would overflow on it.
         try:
             serial = int(cleaned)
-            if serial >= 60:  # Excel serial numbers start at 1 (1900-01-01)
-                from datetime import timedelta
-
-                # Excel epoch: 1899-12-30 (the -1 accounts for the leap year bug)
-                excel_epoch = date(1899, 12, 30)
-                return excel_epoch + timedelta(days=serial)
         except ValueError:
-            pass
+            serial = None
+        if serial is not None and _EXCEL_FIRST_SERIAL <= serial <= _EXCEL_LAST_SERIAL:
+            from datetime import timedelta
+
+            # Excel epoch: 1899-12-30 (the -1 accounts for the leap year bug)
+            excel_epoch = date(1899, 12, 30)
+            return excel_epoch + timedelta(days=serial)
 
         # Try each format
         for fmt in self._preferred_formats:

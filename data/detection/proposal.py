@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 from typing import Any
 
 from core.nulls import is_null
@@ -55,6 +56,9 @@ class ImportProposal:
     sheet: str | None = None
     delimiter: str | None = None
     encoding: str | None = None
+    # True when a person picked the locale. The review screen sends the locale back
+    # only then, so a detected locale is never mistaken for a decision.
+    locale_chosen: bool = False
 
     @property
     def needs_review(self) -> bool:
@@ -197,6 +201,46 @@ def date_order(values: list[str]) -> str | None:
     return None
 
 
+_SLASH_OR_DASH_DATE = re.compile(r"^(\d{1,2})[/-](\d{1,2})[/-]\d{2,4}\b")
+
+
+def order_unprovable(values: list[str]) -> bool:
+    """True when slash or dash dates read differently day-first and month-first.
+
+    That is the case when no value has a part above 12 (so ``date_order`` proves
+    nothing) and at least one value has two different parts (03/04, not 04/04).
+    Dotted dates are left out: they are read day-first in every locale.
+    """
+    differs = False
+    for v in values[:1000]:
+        m = _SLASH_OR_DASH_DATE.match(v.strip())
+        if not m:
+            continue
+        a, b = int(m.group(1)), int(m.group(2))
+        if a > 12 or b > 12:
+            return False
+        differs = differs or a != b
+    return differs
+
+
+_COMPACT_DATE = re.compile(r"^(?:19|20)\d{6}$")
+
+
+def looks_like_compact_dates(values: list[str]) -> bool:
+    """True when every value is a valid YYYYMMDD date between 1900 and 2099."""
+    sample = [v.strip() for v in values[:1000] if v.strip()]
+    if not sample:
+        return False
+    for v in sample:
+        if not _COMPACT_DATE.match(v):
+            return False
+        try:
+            datetime.strptime(v, "%Y%m%d")  # noqa: DTZ007 - date-only value
+        except ValueError:
+            return False
+    return True
+
+
 _ID_NAME = re.compile(r"(^id$|_id$|^id_|\bid\b|uuid|guid|code$|number$|^no\.?$|sku)", re.I)
 _GEO_NAME = re.compile(r"(country|city|region|state|province|zip|postal|county|lat|lon)", re.I)
 _TIME_NAME = re.compile(r"(year|month|quarter|week|date|day|period)", re.I)
@@ -262,6 +306,7 @@ def build_proposal(
             sheet=sheet,
             delimiter=delimiter,
             encoding=encoding,
+            locale_chosen=locale is not None,
         )
 
     names = normalize_names(header_cells, width)
@@ -296,6 +341,11 @@ def build_proposal(
             type_name, ambiguous = "string", False
             best = next((c for c in inferred.candidates if c.type_name == "string"), best)
             notes.append("Leading zeros found; kept as text so codes are not altered")
+        if type_name == "integer" and looks_like_compact_dates(non_empty):
+            # 20260908 is a number and a date. Summing it would be wrong, and
+            # reading an ID as a date would be wrong too, so a person decides.
+            ambiguous = True
+            notes.append("Every value reads as a YYYYMMDD date; choose date if that is what it is")
         if type_name == "date":
             order = date_order(non_empty)
             if order == "dmy" and chosen_locale == "en_US":
@@ -308,6 +358,15 @@ def build_proposal(
             notes.append(
                 f"Only {best.confidence:.0%} of values parse as {best.type_name}; "
                 "choose a type or the rest will be quarantined"
+            )
+        if type_name == "date" and locale is None and order_unprovable(non_empty):
+            # 03/04/2026 is 3 April in the UK and 4 March in the US, and nothing in
+            # the column says which. Guessing would change every date without a word.
+            ambiguous = True
+            first = "month-first (US)" if col_locale == "en_US" else "day-first"
+            notes.append(
+                f"Day and month can't be told apart: no value has a part above 12. "
+                f"Read as {first}; if that is wrong, choose the file's date format above"
             )
         role = suggest_role(names[i], type_name, distinct_ratio)
         columns.append(
@@ -348,4 +407,5 @@ def build_proposal(
         sheet=sheet,
         delimiter=delimiter,
         encoding=encoding,
+        locale_chosen=locale is not None,
     )

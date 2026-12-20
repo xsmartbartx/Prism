@@ -231,3 +231,18 @@ def test_safe_filename() -> None:
     assert safe_filename("../../etc/passwd") == "passwd"
     assert safe_filename("C:\\Users\\x\\Report Q1.xlsx") == "Report Q1.xlsx"
     assert safe_filename("<script>.csv") == "_script_.csv"
+
+
+def test_upload_with_numbers_in_the_millions_is_proposed_not_crashed(
+    svc: ImportService, session: Session, actor: Actor, store: DatasetStore
+) -> None:
+    """An integer above Excel's last date serial used to overflow the date parser."""
+    data = b"Account,City,Population\r\n" + b"".join(
+        f"{40_000_000 + i},Lyon,{3_000_000 + i * 7}\r\n".encode() for i in range(10)
+    )
+    imp = svc.create(session, actor, "accounts.csv", data)
+    assert imp.status == ImportStatus.READY.value
+    types = {c["name"]: c["type"] for c in imp.proposal["columns"]}
+    assert types == {"Account": "integer", "City": "string", "Population": "integer"}
+    loaded = svc.commit(session, actor, imp, _commit_req(imp))
+    assert loaded.version.row_count == 10

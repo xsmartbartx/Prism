@@ -186,3 +186,62 @@ def test_profile_table() -> None:
     region = prof["columns"]["region"]
     assert region["top"][0] == {"value": "EU", "count": 2}
     assert prof["columns"]["day"]["min"] == "2026-01-01"
+
+
+class TestAmbiguousDatesAndBigNumbers:
+    def test_unprovable_day_month_order_is_flagged(self) -> None:
+        rows = [["Date"], ["03/04/2026"], ["01/02/2025"], ["11/10/2024"]]
+        col = build_proposal(rows).columns[0]
+        assert col.type == "date"
+        assert col.ambiguous
+        assert any("can't be told apart" in n for n in col.notes)
+
+    def test_a_chosen_locale_settles_the_order(self) -> None:
+        rows = [["Date"], ["03/04/2026"], ["01/02/2025"], ["11/10/2024"]]
+        col = build_proposal(rows, locale="en_GB").columns[0]
+        assert col.type == "date"
+        assert not col.ambiguous
+        assert col.locale == "en_GB"
+
+    def test_provable_order_is_not_flagged(self) -> None:
+        rows = [["Date"], ["03/04/2026"], ["25/02/2025"]]
+        col = build_proposal(rows).columns[0]
+        assert not col.ambiguous
+        assert col.locale == "en_GB"
+
+    def test_same_day_and_month_does_not_need_a_decision(self) -> None:
+        rows = [["Date"], ["01/01/2026"], ["04/04/2025"], ["12/12/2024"]]
+        assert not build_proposal(rows).columns[0].ambiguous
+
+    def test_dotted_and_iso_dates_are_not_flagged(self) -> None:
+        dotted = build_proposal([["D"], ["03.04.2026"], ["01.02.2025"], ["11.10.2024"]])
+        iso = build_proposal([["D"], ["2026-03-04"], ["2025-01-02"], ["2024-11-10"]])
+        assert not dotted.columns[0].ambiguous
+        assert not iso.columns[0].ambiguous
+
+    def test_compact_dates_are_flagged_for_a_decision(self) -> None:
+        rows = [["Day"], ["20260908"], ["20250131"], ["20241224"]]
+        col = build_proposal(rows).columns[0]
+        assert col.type == "integer"
+        assert col.ambiguous
+        assert any("YYYYMMDD" in n for n in col.notes)
+
+    def test_eight_digit_ids_that_are_not_dates_are_not_flagged(self) -> None:
+        rows = [["Account"], ["20251399"], ["20260908"], ["20241224"]]
+        assert not build_proposal(rows).columns[0].ambiguous
+
+    def test_numbers_in_the_millions_are_integers(self) -> None:
+        rows = [["Population"], ["38000000"], ["3500000"], ["99999999"]]
+        col = build_proposal(rows).columns[0]
+        assert col.type == "integer"
+        assert not col.ambiguous
+
+    def test_two_compact_dates_are_enough_to_flag(self) -> None:
+        rows = [["Date"], ["20260908"], ["20250131"]]
+        assert build_proposal(rows).columns[0].ambiguous
+
+    def test_locale_chosen_records_who_picked_the_locale(self) -> None:
+        rows = [["Date"], ["03/04/2026"], ["01/02/2025"]]
+        assert not build_proposal(rows).locale_chosen
+        assert build_proposal(rows, locale="en_GB").locale_chosen
+        assert build_proposal(rows, locale="en_GB").to_dict()["locale_chosen"]
