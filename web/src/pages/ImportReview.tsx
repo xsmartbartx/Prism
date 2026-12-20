@@ -164,8 +164,8 @@ export default function ImportReview() {
               </select>
             </label>
             <label className="field">
-              Number &amp; date format
-              <select className="input" value={p.locale} disabled={busy} onChange={(e) => { localeChosen.current = true; repropose({ locale: e.target.value }); }}>
+              Number &amp; date format{" "}
+              <select className="input" value={p.locale} disabled={busy} onChange={(e) => { localeChosen.current = true; void repropose({ locale: e.target.value }); }}>
                 {LOCALES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </label>

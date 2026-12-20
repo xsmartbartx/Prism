@@ -370,25 +370,25 @@ class FileResult:
     columns: list[ColumnResult]
 
 
+def _outcome(col: Col, proposed: ColumnProposal, right: bool, flagged: bool) -> str:
+    if col.review:
+        return "flagged" if proposed.ambiguous else "silent_error"
+    if flagged:
+        return "flagged"
+    if right:
+        return "correct"
+    return "kept_as_text" if proposed.type == "string" else "silent_error"
+
+
 def _judge(spec: FileSpec, col: Col, proposed: ColumnProposal, header_unsure: bool) -> ColumnResult:
-    type_ok = proposed.type == col.type
     order = _ORDER_BY_LOCALE.get(proposed.locale)
-    order_ok = col.order is None or order == col.order
+    right = proposed.type == col.type and (col.order is None or order == col.order)
     flagged = proposed.ambiguous or header_unsure
-    detail = f"{proposed.type}"
+    detail = proposed.type
     if proposed.type == "date" and col.order:
         detail += f", {order or proposed.locale}"
-    if col.review:
-        outcome = "flagged" if proposed.ambiguous else "silent_error"
-    elif type_ok and order_ok:
-        outcome = "flagged" if flagged else "correct"
-    elif flagged:
-        outcome = "flagged"
-    elif proposed.type == "string":
-        outcome = "kept_as_text"
-    else:
-        outcome = "silent_error"
     expected = col.type + (f", {col.order}" if col.order else "")
+    outcome = _outcome(col, proposed, right, flagged)
     return ColumnResult(spec.name, col.name, expected, proposed.type, outcome, detail)
 
 

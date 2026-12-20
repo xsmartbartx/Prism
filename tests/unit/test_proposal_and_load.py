@@ -192,18 +192,22 @@ class TestAmbiguousDatesAndBigNumbers:
     def test_unprovable_day_month_order_is_flagged(self) -> None:
         rows = [["Date"], ["03/04/2026"], ["01/02/2025"], ["11/10/2024"]]
         col = build_proposal(rows).columns[0]
-        assert col.type == "date" and col.ambiguous
+        assert col.type == "date"
+        assert col.ambiguous
         assert any("can't be told apart" in n for n in col.notes)
 
     def test_a_chosen_locale_settles_the_order(self) -> None:
         rows = [["Date"], ["03/04/2026"], ["01/02/2025"], ["11/10/2024"]]
         col = build_proposal(rows, locale="en_GB").columns[0]
-        assert col.type == "date" and not col.ambiguous and col.locale == "en_GB"
+        assert col.type == "date"
+        assert not col.ambiguous
+        assert col.locale == "en_GB"
 
     def test_provable_order_is_not_flagged(self) -> None:
         rows = [["Date"], ["03/04/2026"], ["25/02/2025"]]
         col = build_proposal(rows).columns[0]
-        assert not col.ambiguous and col.locale == "en_GB"
+        assert not col.ambiguous
+        assert col.locale == "en_GB"
 
     def test_same_day_and_month_does_not_need_a_decision(self) -> None:
         rows = [["Date"], ["01/01/2026"], ["04/04/2025"], ["12/12/2024"]]
@@ -212,12 +216,14 @@ class TestAmbiguousDatesAndBigNumbers:
     def test_dotted_and_iso_dates_are_not_flagged(self) -> None:
         dotted = build_proposal([["D"], ["03.04.2026"], ["01.02.2025"], ["11.10.2024"]])
         iso = build_proposal([["D"], ["2026-03-04"], ["2025-01-02"], ["2024-11-10"]])
-        assert not dotted.columns[0].ambiguous and not iso.columns[0].ambiguous
+        assert not dotted.columns[0].ambiguous
+        assert not iso.columns[0].ambiguous
 
     def test_compact_dates_are_flagged_for_a_decision(self) -> None:
         rows = [["Day"], ["20260908"], ["20250131"], ["20241224"]]
         col = build_proposal(rows).columns[0]
-        assert col.type == "integer" and col.ambiguous
+        assert col.type == "integer"
+        assert col.ambiguous
         assert any("YYYYMMDD" in n for n in col.notes)
 
     def test_eight_digit_ids_that_are_not_dates_are_not_flagged(self) -> None:
@@ -227,4 +233,5 @@ class TestAmbiguousDatesAndBigNumbers:
     def test_numbers_in_the_millions_are_integers(self) -> None:
         rows = [["Population"], ["38000000"], ["3500000"], ["99999999"]]
         col = build_proposal(rows).columns[0]
-        assert col.type == "integer" and not col.ambiguous
+        assert col.type == "integer"
+        assert not col.ambiguous

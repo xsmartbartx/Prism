@@ -41,7 +41,9 @@ def test_every_mixed_column_is_flagged():
 
 
 def test_the_corpus_is_deterministic():
-    assert [s.render() for s in bench.CORPUS] == [s.render() for s in bench.CORPUS]
+    first = [s.render() for s in bench.CORPUS]
+    second = [s.render() for s in bench.CORPUS]
+    assert first == second
 
 
 def test_the_published_report_is_current():
