@@ -75,19 +75,32 @@ export function Setup() {
 
 /** Whether this instance can email reset links (mail is set up): null while asking, and
  *  an error (with a retry) when it could not be asked — which is not the same as "no". */
+const NEXORA_ACCOUNT = ((import.meta.env.VITE_NEXORA_ACCOUNT_URL as string | undefined) ?? "https://account.onenexora.com").replace(/\/+$/, "");
+
+// What /api/v1/auth/nexora sends back on failure: a code, so a crafted link cannot put its own words here.
+const NEXORA_ERRORS: Record<string, string> = {
+  nexora_link_invalid: "That NEXORA sign-in link did not work. Try again.",
+  nexora_no_account: "No Prism account uses the email of your NEXORA account. Ask a workspace admin to invite you.",
+  nexora_other_account: "This Prism account is linked to a different NEXORA account. Sign in with your password.",
+  nexora_off: "NEXORA sign-in is not available here. Sign in with your password.",
+  nexora_busy: "Too many sign-in attempts. Try again in a few minutes.",
+  account_deactivated: "This account is deactivated. Ask a workspace admin.",
+};
+
 function usePasswordReset() {
   const [on, setOn] = useState<boolean | null>(null);
+  const [nexora, setNexora] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     setError(null);
-    get<{ password_reset?: boolean }>("/api/v1/setup/status")
-      .then((r) => { if (live) setOn(!!r.password_reset); })
+    get<{ password_reset?: boolean; nexora?: boolean }>("/api/v1/setup/status")
+      .then((r) => { if (live) { setOn(!!r.password_reset); setNexora(!!r.nexora); } })
       .catch((e) => { if (live) setError(e instanceof Error ? e.message : String(e)); });
     return () => { live = false; };
   }, [attempt]);
-  return { on, error, retry: () => setAttempt((n) => n + 1) };
+  return { on, nexora, error, retry: () => setAttempt((n) => n + 1) };
 }
 
 export function Login() {
@@ -97,8 +110,17 @@ export function Login() {
   const [password, setPassword] = useState("");
   const { busy, error, run } = useSubmit();
   const reset = usePasswordReset();
+  const [params] = useSearchParams();
+  const failed = params.get("nexora_error");
+  const nexoraError = failed ? (NEXORA_ERRORS[failed] ?? NEXORA_ERRORS.nexora_link_invalid) : null;
   return (
     <AuthCard title="Sign in" subtitle="Use the account your administrator created for you.">
+      {reset.nexora && (
+        <>
+          <a className="btn btn-block" href={`${NEXORA_ACCOUNT}/sso/prism`}>Continue with NEXORA</a>
+          <p className="muted small" style={{ textAlign: "center", margin: 0 }}>or with your Prism password</p>
+        </>
+      )}
       <form
         className="stack"
         onSubmit={(e) => {
@@ -110,7 +132,7 @@ export function Login() {
           });
         }}
       >
-        {error && <ErrorBox error={error} />}
+        {(error ?? nexoraError) && <ErrorBox error={(error ?? nexoraError)!} />}
         <label className="field">Email<input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" autoFocus /></label>
         <label className="field">Password<input className="input" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
         <button type="submit" className="btn btn-primary btn-block" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>

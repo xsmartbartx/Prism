@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from core.errors import PrismError
@@ -20,7 +22,7 @@ from server.api.deps import (
 from server.api.serializers import user_out, workspace_out
 from server.container import Services
 from server.errors import BadRequest, Unauthorized
-from server.services import account_mail, email
+from server.services import account_mail, audit, email, nexora_sso
 from server.services.auth import SELF_RESET_HOURS, AuthService, IssuedReset
 
 log = logging.getLogger(__name__)
@@ -90,6 +92,8 @@ def setup_status(svc: Services = Depends(services)) -> dict[str, Any]:
             "needs_setup": AuthService.needs_setup(s),
             # The sign-in page offers "Forgot your password?" only when it can email a link.
             "password_reset": email.is_configured(s),
+            # ... and "Continue with NEXORA" only when this server accepts it.
+            "nexora": nexora_sso.enabled(svc.settings.nexora_sso_secret),
         }
 
 
@@ -141,6 +145,44 @@ def login(
         s.close()
     _set_cookie(response, svc, issued.token)
     return {"ok": True}
+
+
+@router.get("/auth/nexora")
+def sign_in_with_nexora(
+    request: Request, token: str = "", svc: Services = Depends(services)
+) -> RedirectResponse:
+    """The NEXORA account app sends signed-in NEXORA users here with a one-time link.
+
+    A browser navigation, so every outcome is a redirect: into Prism, or back to the sign-in page
+    with a code (the page has its own text for each, so a link cannot put words there).
+    """
+    base = svc.settings.base_url.rstrip("/")
+    ip = client_ip(request)
+    s = svc.db.session()
+    try:
+        svc.auth.limiter.check(f"ip:{ip}")
+        user = nexora_sso.account_for(s, token[:4096], svc.settings.nexora_sso_secret)
+        issued = svc.auth.start_session(
+            s, user, ip=ip, user_agent=request.headers.get("user-agent")
+        )
+        s.commit()
+    except PrismError as error:
+        s.rollback()
+        svc.auth.limiter.fail(f"ip:{ip}")
+        with svc.db.transaction() as s2:
+            audit.record(s2, None, "auth.login_failed", description="NEXORA sign-in refused",
+                         details={"ip": ip, "reason": error.code})
+        code = (
+            error.code
+            if error.code.startswith(("nexora_", "account_"))
+            else "nexora_busy" if error.code == "TooManyRequests" else "nexora_link_invalid"
+        )
+        return RedirectResponse(f"{base}/login?nexora_error={quote(code)}", 303)
+    finally:
+        s.close()
+    response = RedirectResponse(f"{base}/datasets", 303)
+    _set_cookie(response, svc, issued.token)
+    return response
 
 
 @router.post("/auth/logout")

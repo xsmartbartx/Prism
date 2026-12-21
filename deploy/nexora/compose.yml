@@ -70,7 +70,7 @@ services:
     mem_limit: 512m
 
   app:
-    image: ghcr.io/xsmartbartx/prism:${PRISM_VERSION:-1.22.0}
+    image: ghcr.io/xsmartbartx/prism:${PRISM_VERSION:-1.23.0}
     restart: unless-stopped
     depends_on:
       init-secrets:
@@ -93,6 +93,8 @@ services:
       # (cloudflare_only), so Cloudflare's header names the real client for rate limiting.
       PRISM_FORWARDED_ALLOW_IPS: "*"
       PRISM_CLIENT_IP_HEADER: CF-Connecting-IP
+      # "Continue with NEXORA": equals PRISM_SSO_SECRET on the NEXORA account app. Empty = off.
+      PRISM_NEXORA_SSO_SECRET: ${PRISM_NEXORA_SSO_SECRET:-}
     volumes:
       - data:/var/lib/prism # dataset versions (Parquet), uploads, secret key: back it up
       - secrets:/secrets:ro

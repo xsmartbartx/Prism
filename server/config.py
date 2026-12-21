@@ -50,6 +50,13 @@ class Settings(BaseSettings):
     query_row_limit: int = Field(default=50_000, ge=100)
     query_timeout_s: float = Field(default=30.0, gt=0)
     login_rate_limit: int = Field(default=10, description="Failed logins per IP per 15 minutes.")
+    nexora_sso_secret: str | None = Field(
+        default=None,
+        description=(
+            "Continue with NEXORA: the shared secret (32+ characters) the NEXORA account app signs "
+            "sign-in links with (its PRISM_SSO_SECRET). Unset = off; passwords always keep working."
+        ),
+    )
 
     link_imports: bool = Field(
         default=True, description="Allow importing and refreshing datasets from https:// links."
