@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.22.0 — 2026-12-21
+
+- Continue with NEXORA: with `PRISM_NEXORA_SSO_SECRET` set, the sign-in page offers **Continue with NEXORA**. The NEXORA account app sends signed-in NEXORA users back with a two-minute, one-time link (HS256, audience `prism`). Prism signs in the active account with the same email and links it to that NEXORA account; from then on the link follows the NEXORA account, even if its email changes. Prism never creates accounts this way: someone without an account is told to ask a workspace admin for an invite. An account linked to one NEXORA user cannot be reached by another, refused links count toward the sign-in limiter, and links and refusals are audited (`auth.nexora_linked`, `auth.login_failed`). Passwords keep working as the way in if NEXORA is unavailable. Adds migration `0009`.
+
 ## 1.21.0 — 2026-12-12
 
 - Data alerts: **Alerts** on a saved KPI chart emails up to 20 people when the KPI goes above or below a threshold, by its value or by its change on the period it compares with (Pro and Business, once mail is set up under **Settings → Email**). Thresholds are in the units shown (25 for 25%, percentage points for the change of a percentage). Prism checks each alert when its dataset's data changes and at least hourly, emails once when the KPI crosses, and, if asked, once more when it is back. The email gives the value, period and change, and links to the chart. An alert runs with the access of the person who last saved it, pauses if they can no longer explore the workspace or after five failures in a row, and is deleted with its chart. Changes and alerts sent are audited. Adds migration `0008`.

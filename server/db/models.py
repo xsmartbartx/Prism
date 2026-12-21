@@ -121,10 +121,23 @@ class User(Base):
     is_superadmin: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = _ts()
     last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # The NEXORA account this one is linked to, set by the first NEXORA sign-in.
+    nexora_user_id: Mapped[str | None] = mapped_column(
+        String(64), nullable=True, unique=True, index=True
+    )
 
     memberships: Mapped[list[Membership]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
+
+
+class NexoraSignIn(Base):
+    """A NEXORA sign-in link that was used, kept until it expires, so each works once."""
+
+    __tablename__ = "nexora_sign_ins"
+
+    jti: Mapped[str] = mapped_column(String(100), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
 
 
 class Membership(Base):
