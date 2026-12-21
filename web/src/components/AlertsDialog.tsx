@@ -157,7 +157,7 @@ export default function AlertsDialog({ chartId, name, onClose }: Readonly<{ char
             <AlertForm form={form} now={now} busy={busy !== null} saving={busy === "save"} onChange={set} onSave={save} onCancel={() => setForm(null)} />
           ) : (
             <>
-              {!list.available && <div className="alert alert-info">Data alerts are part of the Pro and Business plans (Settings → License).</div>}
+              {!list.available && <div className="alert alert-info">Data alerts are part of the Pro and Business plans (Settings → Plan &amp; billing).</div>}
               {list.available && !list.mail_configured && <div className="alert alert-warning">Mail is not set up yet, so alerts cannot be sent. The instance owner sets it up under Settings → Email.</div>}
               {list.alerts.length === 0 ? (
                 <p className="muted small">Get an email when this KPI goes above or below a number, for example when revenue falls under target.</p>

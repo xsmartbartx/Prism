@@ -13,6 +13,7 @@ from server.db import Database
 from server.services.artifacts import ArtifactService
 from server.services.auth import AuthService
 from server.services.imports import ImportService
+from server.services.nexora_plan import Entitlement, fetch_entitlement
 from server.services.queries import QueryService
 
 
@@ -30,6 +31,7 @@ class Services:
     link_fetch: Callable[..., Fetched] = fetch  # data.connectors.link.fetch
     db_read: Callable[..., Fetched] = read_table  # data.connectors.postgres.read_table
     db_tables: Callable[..., list[TableInfo]] = list_tables
+    nexora_fetch: Callable[[str, str], Entitlement] = fetch_entitlement
 
     @classmethod
     def build(cls, settings: Settings, db: Database | None = None) -> Services:

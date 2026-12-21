@@ -75,7 +75,22 @@ class Settings(BaseSettings):
         description="Run scheduled link refreshes and emailed reports in this process.",
     )
 
-    license_key: str | None = Field(default=None, description="Signed license key (Pro/Business).")
+    nexora_api_key: str | None = Field(
+        default=None,
+        description=(
+            "Links the instance to the NEXORA organisation that pays for it: an API key from the "
+            "NEXORA Console with the prism:link scope. Can also be pasted in Settings."
+        ),
+    )
+    nexora_api_url: str = Field(
+        default="https://api.onenexora.com", description="NEXORA's API, where the plan is read."
+    )
+    nexora_console_url: str = Field(
+        default="https://console.onenexora.com", description="Where plans are bought and managed."
+    )
+    license_key: str | None = Field(
+        default=None, description="A license key issued before plans moved to NEXORA."
+    )
     license_public_key: str | None = Field(
         default=None, description="Override the vendor license verification key (testing)."
     )

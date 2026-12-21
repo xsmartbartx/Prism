@@ -1,12 +1,16 @@
-"""Plans and offline license keys.
+"""Plans: the one bought in NEXORA, and license keys issued before that.
 
-A license key is ``PRISM1.<payload>.<signature>`` where ``payload`` is
-base64url JSON and ``signature`` is an Ed25519 signature over the
-literal bytes ``PRISM1.<payload>``. Keys verify offline against the
-vendor public key compiled into this module, so air-gapped installs work
-and no customer data ever leaves the instance.
+Plans are sold in NEXORA only. An instance linked to a NEXORA organisation runs on that
+organisation's plan (``server.services.nexora_plan``), and the link decides even when a license
+key is installed too.
 
-Without a valid key the instance runs the Community plan. An expired
+License keys are no longer sold, but one already issued keeps working. A key is
+``PRISM1.<payload>.<signature>`` where ``payload`` is base64url JSON and
+``signature`` is an Ed25519 signature over the literal bytes
+``PRISM1.<payload>``. Keys verify offline against the vendor public key
+compiled into this module.
+
+Without a link or a valid key the instance runs the Community plan. An expired
 key falls back to Community limits after a grace period; nothing is
 deleted — existing datasets and dashboards stay readable, only creating
 beyond the limits is blocked.
@@ -157,7 +161,7 @@ def verify_key(key: str, public_key: str = VENDOR_PUBLIC_KEY) -> dict[str, Any]:
 class LicenseState:
     plan: Plan
     status: str  # community | active | grace | expired | invalid
-    source: str | None = None  # env | database
+    source: str | None = None  # nexora | env | database
     license_id: str | None = None
     customer: str | None = None
     email: str | None = None
@@ -251,7 +255,52 @@ def stored_key(s: Session) -> str | None:
     return str(row.value.get("key")) if row and row.value.get("key") else None
 
 
+def nexora_state(svc: Any, s: Session, now: datetime | None = None) -> LicenseState | None:
+    """The plan of the linked NEXORA organisation; None when there is no link (or no answer yet).
+
+    NEXORA has already resolved what is paid, so a recent answer is taken as it is. Without one
+    (NEXORA or the network is down) the last plan holds until the grace period runs out.
+    """
+    from server.services import nexora_plan
+
+    known = nexora_plan.known(svc, s)
+    if known is None:
+        return None
+    community = PLANS["community"]
+    plan = PLANS[known.plan_id]
+    if plan.code == "community":
+        return LicenseState(plan=community, status="community", source="nexora")
+    now = now or utcnow()
+    state = LicenseState(
+        plan=plan,
+        status="active",
+        source="nexora",
+        expires_at=known.period_end,
+        licensed_plan=plan.code,
+    )
+    if now - known.synced_at > timedelta(days=1):
+        until = max(known.synced_at, known.period_end or known.synced_at) + timedelta(
+            days=GRACE_DAYS
+        )
+        if now > until:
+            state.status, state.plan = "expired", community
+            state.warnings.append(
+                "NEXORA has not confirmed the plan for too long; Community limits apply. "
+                "Check that this server can reach NEXORA."
+            )
+        else:
+            state.status = "grace"
+            state.warnings.append(
+                f"NEXORA has not confirmed the plan since {known.synced_at.date().isoformat()}. "
+                f"{plan.name} stays on until {until.date().isoformat()}."
+            )
+    return state
+
+
 def current_state(svc: Any, s: Session) -> LicenseState:
+    linked = nexora_state(svc, s)
+    if linked is not None:
+        return linked
     env_key = svc.settings.license_key
     key, source = (env_key, "env") if env_key else (stored_key(s), "database")
     pub = svc.settings.license_public_key or VENDOR_PUBLIC_KEY
@@ -321,7 +370,7 @@ def require_feature(svc: Any, s: Session, feature: str, *, current: int | None =
     """Raise LimitExceeded when the active plan does not allow one more ``feature``."""
     state = current_state(svc, s)
     plan = state.plan
-    hint = " Upgrade your plan in Settings → License." if plan.code != "business" else ""
+    hint = " Upgrade your plan in Settings → Plan & billing." if plan.code != "business" else ""
     counters = {
         "users": (plan.max_users, "users"),
         "workspaces": (plan.max_workspaces, "workspaces"),

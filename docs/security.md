@@ -22,7 +22,7 @@
 | Container | Non-root user, read-only root filesystem, all capabilities dropped, `no-new-privileges` |
 | Audit | Append-only, SHA-256 hash-chained events with integrity verification |
 | Logging | Structured JSON; share tokens and API keys are redacted |
-| Licensing | Offline Ed25519 verification — no telemetry, no phone-home |
+| Plan check | A linked instance reads its plan from NEXORA hourly over HTTPS, sending only its API key (encrypted at rest). No telemetry; an unlinked instance contacts nobody |
 
 ## Links
 

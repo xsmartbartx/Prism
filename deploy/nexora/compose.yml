@@ -10,7 +10,7 @@
 # No secrets file is needed. On first start `init-secrets` writes a random database password
 # into the private `secrets` volume (read by Postgres, and by Prism through a libpq passfile);
 # Prism generates its own secret key in its data volume. Nobody, person or agent, ever sees
-# either. Optional overrides (PRISM_VERSION, PRISM_LICENSE_KEY, ...) may go in an env file next
+# either. Optional overrides (PRISM_VERSION, PRISM_NEXORA_API_KEY, ...) may go in an env file next
 # to the checkout; see env.example. A license key is sensitive (anyone holding it can reuse the
 # plan), so create that file with mode 600 before adding one.
 name: prism
@@ -70,7 +70,7 @@ services:
     mem_limit: 512m
 
   app:
-    image: ghcr.io/xsmartbartx/prism:${PRISM_VERSION:-1.23.0}
+    image: ghcr.io/xsmartbartx/prism:${PRISM_VERSION:-1.24.0}
     restart: unless-stopped
     depends_on:
       init-secrets:
@@ -83,6 +83,8 @@ services:
       # libpq reads the password from the passfile (mode 600, owned by Prism's uid), so it is
       # never in the environment or the URL, and every `prism` command in the container uses it.
       PRISM_DATABASE_URL: postgresql+psycopg://prism@postgres:5432/prism?passfile=/secrets/pgpass
+      # The NEXORA organisation whose plan this instance runs on (or link it in Settings).
+      PRISM_NEXORA_API_KEY: ${PRISM_NEXORA_API_KEY:-}
       PRISM_LICENSE_KEY: ${PRISM_LICENSE_KEY:-}
       PRISM_MAX_UPLOAD_MB: ${PRISM_MAX_UPLOAD_MB:-100}
       # Never allow private addresses here: on a shared host they are the other products'

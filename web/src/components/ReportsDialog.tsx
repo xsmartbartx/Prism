@@ -182,7 +182,7 @@ export default function ReportsDialog({ dashboardId, name, filters, params, onCl
         </div>
       ) : (
         <div className="stack">
-          {!list.available && <div className="alert alert-info">Emailed reports are part of the Pro and Business plans (Settings → License).</div>}
+          {!list.available && <div className="alert alert-info">Emailed reports are part of the Pro and Business plans (Settings → Plan &amp; billing).</div>}
           {list.available && !list.mail_configured && <div className="alert alert-warning">Mail is not set up yet, so reports cannot be sent. The instance owner sets it up under Settings → Email.</div>}
           {list.reports.length === 0 ? (
             <p className="muted small">Send this dashboard by email every day, week or month: its figures in the message, all its data in a workbook.</p>

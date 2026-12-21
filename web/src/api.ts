@@ -188,7 +188,9 @@ export interface Share { id: string; artifact_type: string; artifact_id: string;
 export interface QueryResult { columns: string[]; rows: Record<string, unknown>[]; total: number; truncated?: boolean }
 export interface AuditEvent { id: string; seq: number; timestamp: string; actor: string | null; action: string; target_type: string | null; target_id: string | null; description: string; details: Record<string, unknown>; ip: string | null }
 export interface PlanInfo { code: string; name: string; limits: Record<string, number | null>; features: string[] }
-export interface LicenseInfo { status: string; plan: PlanInfo; licensed_plan: string | null; customer: string | null; email: string | null; expires_at: string | null; error: string | null; warnings: string[]; usage: Record<string, number>; plans: Record<string, PlanInfo>; can_manage: boolean; instance_id: string; env_locked: boolean; source: string | null }
+export interface LicenseInfo { status: string; plan: PlanInfo; licensed_plan: string | null; customer: string | null; email: string | null; expires_at: string | null; error: string | null; warnings: string[]; usage: Record<string, number>; plans: Record<string, PlanInfo>; can_manage: boolean; instance_id: string; env_locked: boolean; source: string | null; nexora: NexoraLink }
+/** The NEXORA organisation whose plan this instance runs on. */
+export interface NexoraLink { linked: boolean; env_locked: boolean; org_id: string | null; synced_at: string | null; error: string | null; console_url: string }
 
 export const ROLES: Role[] = ["viewer", "explorer", "author", "steward", "admin", "auditor"];
 export const can = {

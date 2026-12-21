@@ -24,7 +24,8 @@ Edit `.env`:
 | `PRISM_DOMAIN` | yes | Public hostname, e.g. `analytics.example.com` |
 | `ACME_EMAIL` | yes | Email for Let's Encrypt notices |
 | `PRISM_SECRET_KEY` | recommended | Random 48+ character string (`python3 -c "import secrets;print(secrets.token_urlsafe(48))"`) |
-| `PRISM_LICENSE_KEY` | no | Pro/Business key (can also be pasted in the UI) |
+| `PRISM_NEXORA_API_KEY` | no | Links the instance to the NEXORA organization that pays for it (can also be pasted in the UI). An API key from the NEXORA Console with **Allow linking a Prism instance** ticked. Empty = Community |
+| `PRISM_LICENSE_KEY` | no | A license key issued before plans moved to NEXORA. Ignored while the instance is linked |
 | `PRISM_MAX_UPLOAD_MB` | no | Server-side upload ceiling (default 100) |
 | `PRISM_BACKUP_KEEP` | no | Daily backups to keep (default 14) |
 | `PRISM_DATABASE_URL` | no | PostgreSQL URL; empty = embedded SQLite |
@@ -41,7 +42,7 @@ docker compose up -d
 docker compose ps          # prism should be "healthy"
 ```
 
-Open `https://PRISM_DOMAIN` and create the owner account. The first account owns the instance and the license.
+Open `https://PRISM_DOMAIN` and create the owner account. The first account owns the instance and its plan.
 
 Prefer the command line? `docker compose exec prism prism create-admin --email you@example.com`.
 

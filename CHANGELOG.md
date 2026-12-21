@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.24.0 — 2026-12-21
+
+- Plans are bought in NEXORA. The instance owner links Prism to a NEXORA organization under **Settings → Plan & billing** with an API key from the NEXORA Console (or `PRISM_NEXORA_API_KEY` on the server), and the instance runs on the plan bought there. Prism reads the plan when it is linked, about once an hour, and on **Check plan now**, sending only the key, over HTTPS to a checked public address without following redirects. The pasted key is encrypted at rest and never shown again. If NEXORA cannot be reached, the last plan stays on until 14 days after the paid period (or the last successful check, if later). Linking, unlinking and plan changes are audited (`license.link`, `license.unlink`, `license.plan`). An instance that is not linked is on Community and contacts nobody.
+- License keys are no longer sold. Keys already issued keep working until they expire; while an instance is linked, the NEXORA plan applies instead.
+
 ## 1.23.0 — 2026-12-21
 
 - Continue with NEXORA: with `PRISM_NEXORA_SSO_SECRET` set, the sign-in page offers **Continue with NEXORA**. The NEXORA account app sends signed-in NEXORA users back with a two-minute, one-time link (HS256, audience `prism`). Prism signs in the active account with the same email and links it to that NEXORA account; from then on the link follows the NEXORA account, even if its email changes. Prism never creates accounts this way: someone without an account is told to ask a workspace admin for an invite. An account linked to one NEXORA user cannot be reached by another, refused links count toward the sign-in limiter, and links and refusals are audited (`auth.nexora_linked`, `auth.login_failed`). Passwords keep working as the way in if NEXORA is unavailable. Adds migration `0009`.

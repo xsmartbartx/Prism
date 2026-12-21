@@ -13,13 +13,17 @@ from server.api.deps import Principal, principal, services
 from server.container import Services
 from server.db.models import Setting
 from server.errors import BadRequest, Forbidden
-from server.services import audit, email, licensing
+from server.services import audit, email, licensing, nexora_plan
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 
 
 class LicenseIn(BaseModel):
     key: str = Field(min_length=10, max_length=8192)
+
+
+class NexoraIn(BaseModel):
+    api_key: str = Field(min_length=10, max_length=500)
 
 
 class EmailIn(BaseModel):
@@ -59,7 +63,34 @@ def get_license(
         out["can_manage"] = p.user.is_superadmin
         out["instance_id"] = instance_id(svc)
         out["env_locked"] = bool(svc.settings.license_key)
+        out["nexora"] = nexora_plan.public_status(svc, s)
         return out
+
+
+@router.put("/nexora")
+def link_nexora(
+    body: NexoraIn, p: Principal = Depends(principal), svc: Services = Depends(services)
+) -> dict[str, Any]:
+    """Link the instance to the NEXORA organisation whose plan it runs on."""
+    _require_superadmin(p)
+    nexora_plan.link(svc, p.actor, body.api_key)
+    return get_license(p, svc)
+
+
+@router.post("/nexora/sync")
+def sync_nexora(
+    p: Principal = Depends(principal), svc: Services = Depends(services)
+) -> dict[str, Any]:
+    """Read the plan again now, for example right after buying it."""
+    _require_superadmin(p)
+    nexora_plan.sync(svc)
+    return get_license(p, svc)
+
+
+@router.delete("/nexora", status_code=204)
+def unlink_nexora(p: Principal = Depends(principal), svc: Services = Depends(services)) -> None:
+    _require_superadmin(p)
+    nexora_plan.unlink(svc, p.actor)
 
 
 @router.put("/license")
