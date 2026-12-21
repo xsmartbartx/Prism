@@ -1,8 +1,12 @@
 # Changelog
 
-## 1.22.0 — 2026-12-21
+## 1.23.0 — 2026-12-21
 
 - Continue with NEXORA: with `PRISM_NEXORA_SSO_SECRET` set, the sign-in page offers **Continue with NEXORA**. The NEXORA account app sends signed-in NEXORA users back with a two-minute, one-time link (HS256, audience `prism`). Prism signs in the active account with the same email and links it to that NEXORA account; from then on the link follows the NEXORA account, even if its email changes. Prism never creates accounts this way: someone without an account is told to ask a workspace admin for an invite. An account linked to one NEXORA user cannot be reached by another, refused links count toward the sign-in limiter, and links and refusals are audited (`auth.nexora_linked`, `auth.login_failed`). Passwords keep working as the way in if NEXORA is unavailable. Adds migration `0009`.
+
+## 1.22.0 — 2026-12-16
+
+- The sign-in pages carry the NEXORA top bar and footer.
 
 ## 1.21.0 — 2026-12-12
 
