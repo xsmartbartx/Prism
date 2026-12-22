@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AreaChart, BarChart3, Bell, Copy, Download, Grid3x3, ImageDown, Hash, LineChart, PieChart, Plus, Save, ScatterChart, Share2, Sparkles, Table2, Trash2, Wand2, X } from "lucide-react";
 import { can, del, download, get, post, put, type Aggregation, type Chart, type ColumnContract, type Dataset, type Filter, type QueryResult, type QuerySpec, type ViewSpec, datasetFields } from "../api";
-import { effectiveTheme, useApp, useLoad } from "../app-state";
+import { useApp, useLoad } from "../app-state";
 import AlertsDialog from "../components/AlertsDialog";
 import ShareDialog from "../components/ShareDialog";
 import { copyImage, imageName, saveBlob, svgToPng } from "../image";
@@ -176,9 +176,8 @@ export default function ChartBuilder() {
   const { id } = useParams();
   const [params] = useSearchParams();
   const nav = useNavigate();
-  const { me, toast, theme } = useApp();
+  const { me, toast, theme: uiTheme } = useApp();
   const datasets = useLoad<Dataset[]>("/api/v1/datasets");
-  const uiTheme = effectiveTheme(theme);
   const [chart, setChart] = useState<Chart | null>(null);
   const [datasetId, setDatasetId] = useState(params.get("dataset") ?? "");
   const [ds, setDs] = useState<Dataset | null>(null);
@@ -304,7 +303,7 @@ export default function ChartBuilder() {
           <input className="input" style={{ fontSize: 20, fontWeight: 650, height: 40, maxWidth: 520 }} value={name} onChange={(e) => setName(e.target.value)} aria-label="Chart name" disabled={!editable} />
           <p className="row" style={{ marginTop: 8 }}>
             <span className="muted">Dataset</span>
-            <select className="input input-sm" style={{ width: "auto" }} value={datasetId} disabled={!!chart || !editable} onChange={(e) => { setDatasetId(e.target.value); setPreview(null); }}>
+            <select className="input input-sm" style={{ width: "auto" }} aria-label="Dataset" value={datasetId} disabled={!!chart || !editable} onChange={(e) => { setDatasetId(e.target.value); setPreview(null); }}>
               {datasets.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
           </p>
@@ -366,11 +365,11 @@ export default function ChartBuilder() {
                 {state.ys.map((y, i) => (
                   <div className="row" key={i} style={{ flexWrap: "nowrap" }}>
                     {state.mark !== "scatter" && (
-                      <select className="input input-sm" style={{ width: 118 }} value={y.column === "*" ? "count" : y.fn} disabled={!editable || y.column === "*" || isAggregate(y.column)} onChange={(e) => set({ ys: state.ys.map((o, j) => (j === i ? { ...o, fn: e.target.value as Fn } : o)) })} title={isAggregate(y.column) ? "This field's formula already aggregates" : undefined}>
+                      <select className="input input-sm" style={{ width: 118 }} aria-label="Function" value={y.column === "*" ? "count" : y.fn} disabled={!editable || y.column === "*" || isAggregate(y.column)} onChange={(e) => set({ ys: state.ys.map((o, j) => (j === i ? { ...o, fn: e.target.value as Fn } : o)) })} title={isAggregate(y.column) ? "This field's formula already aggregates" : undefined}>
                         {isAggregate(y.column) ? <option value="value">formula</option> : FNS.map((f) => <option key={f} value={f}>{f.replace("_", " ")}</option>)}
                       </select>
                     )}
-                    <select className="input input-sm" value={y.column} disabled={!editable} onChange={(e) => {
+                    <select className="input input-sm" aria-label="Value" value={y.column} disabled={!editable} onChange={(e) => {
                       const col = e.target.value;
                       const fn: Fn = col === "*" ? "count" : isAggregate(col) ? "value" : numeric.some((c) => c.name === col) ? (o_fn(state.ys[i].fn)) : "count";
                       set({ ys: state.ys.map((o, j) => (j === i ? { column: col, fn } : o)) });
@@ -437,11 +436,11 @@ export default function ChartBuilder() {
             <div className="panel-section">
               <h3>Sort &amp; limit</h3>
               <div className="row" style={{ flexWrap: "nowrap" }}>
-                <select className="input input-sm" value={state.sortBy} onChange={(e) => set({ sortBy: e.target.value })} disabled={!editable}>
+                <select className="input input-sm" aria-label="Sort by" value={state.sortBy} onChange={(e) => set({ sortBy: e.target.value })} disabled={!editable}>
                   <option value="">Default order</option>
                   {outputs.map((o) => <option key={o} value={o}>{o}</option>)}
                 </select>
-                <select className="input input-sm" style={{ width: 110 }} value={state.sortDir} onChange={(e) => set({ sortDir: e.target.value as "asc" | "desc" })} disabled={!editable || !state.sortBy}>
+                <select className="input input-sm" style={{ width: 110 }} aria-label="Sort direction" value={state.sortDir} onChange={(e) => set({ sortDir: e.target.value as "asc" | "desc" })} disabled={!editable || !state.sortBy}>
                   <option value="desc">High → low</option>
                   <option value="asc">Low → high</option>
                 </select>
@@ -613,18 +612,18 @@ function FilterRow({ f, cols, onChange, onRemove, disabled }: { f: Filter; cols:
   return (
     <div className="stack" style={{ gap: 4, padding: 8, border: "1px solid var(--border)", borderRadius: 6 }}>
       <div className="row" style={{ flexWrap: "nowrap" }}>
-        <select className="input input-sm" value={f.column} disabled={disabled} onChange={(e) => onChange({ column: e.target.value, operator: "eq", value: "" })}>
+        <select className="input input-sm" aria-label="Filter field" value={f.column} disabled={disabled} onChange={(e) => onChange({ column: e.target.value, operator: "eq", value: "" })}>
           {cols.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
         </select>
         <button className="btn btn-ghost btn-icon btn-sm" aria-label="Remove filter" onClick={onRemove} disabled={disabled}><X size={14} /></button>
       </div>
       <div className="row" style={{ flexWrap: "nowrap" }}>
-        <select className="input input-sm" style={{ width: 120 }} value={f.operator} disabled={disabled} onChange={(e) => onChange({ ...f, operator: e.target.value, value: e.target.value === "in" || e.target.value === "not_in" ? [] : "" })}>
+        <select className="input input-sm" style={{ width: 120 }} aria-label="Filter condition" value={f.operator} disabled={disabled} onChange={(e) => onChange({ ...f, operator: e.target.value, value: e.target.value === "in" || e.target.value === "not_in" ? [] : "" })}>
           {ops.map((op) => <option key={op} value={op}>{OPS[op]}</option>)}
         </select>
         {needsValue &&
           (type === "boolean" && !list ? (
-            <select className="input input-sm" value={String(f.value)} disabled={disabled} onChange={(e) => onChange({ ...f, value: e.target.value === "true" })}>
+            <select className="input input-sm" aria-label="Filter value" value={String(f.value)} disabled={disabled} onChange={(e) => onChange({ ...f, value: e.target.value === "true" })}>
               <option value="true">true</option>
               <option value="false">false</option>
             </select>

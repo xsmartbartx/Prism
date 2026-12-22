@@ -40,7 +40,7 @@ export default function Dropzone({ onFile, busy, compact }: { onFile: (f: File) 
         <div className="row" style={{ justifyContent: "center" }}><Spinner label="Uploading and analysing…" /></div>
       ) : (
         <div className="stack" style={{ alignItems: "center", gap: 6 }}>
-          <UploadCloud size={compact ? 22 : 30} color="var(--accent)" />
+          <UploadCloud size={compact ? 22 : 30} color="var(--link)" />
           <strong>Drop a spreadsheet or database file here, or click to browse</strong>
           <span className="muted small">Excel (.xlsx, .xlsm), delimited text (.csv, .tsv), SQLite (.sqlite, .db) or Parquet. Prism detects headers, types and locale — you confirm.</span>
         </div>

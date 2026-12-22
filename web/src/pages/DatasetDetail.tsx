@@ -90,7 +90,7 @@ export default function DatasetDetail() {
         </div>
       </div>
 
-      <div className="grid-3" style={{ marginBottom: 16, gridTemplateColumns: "repeat(4, minmax(0,1fr))" }}>
+      <div className="grid-3" style={{ marginBottom: 16, gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))" }}>
         <div className="card stat"><div className="label">Rows</div><div className="value">{fmtNum(v?.row_count)}</div></div>
         <div className="card stat"><div className="label">Columns</div><div className="value">{fmtNum(v?.columns.length)}</div></div>
         <div className="card stat"><div className="label">Version</div><div className="value">v{v?.version ?? "–"}</div></div>
@@ -113,7 +113,7 @@ export default function DatasetDetail() {
       {tab === "overview" && v && (
         <div className="stack">
           {link && <SourceLinkCard key={`${id}:${link.url}`} datasetId={id} link={link} canSchedule={!!linkRes.data?.can_schedule} onChange={afterLinkChange} />}
-          <div className="table-wrap">
+          <div className="table-wrap" tabIndex={0}>
             <table className="table">
               <thead>
                 <tr><th>Column</th><th>Type</th><th>Role</th><th className="num">Empty</th><th className="num">Distinct</th><th>Range / top values</th></tr>
@@ -156,7 +156,7 @@ export default function DatasetDetail() {
       {tab === "data" && <DataTab id={id} />}
       {tab === "quarantine" && <QuarantineTab id={id} />}
       {tab === "versions" && (
-        <div className="table-wrap">
+        <div className="table-wrap" tabIndex={0}>
           <table className="table">
             <thead><tr><th>Version</th><th className="num">Rows</th><th className="num">Quarantined</th><th>Loaded</th><th>Content hash</th><th>Source file hash</th></tr></thead>
             <tbody>
@@ -233,7 +233,7 @@ function QuarantineTab({ id }: { id: string }) {
   return (
     <div className="stack">
       <p className="muted">These rows were kept out of the dataset because they didn't match the column contract. Fix them in the source file and load a new version.</p>
-      <div className="table-wrap">
+      <div className="table-wrap" tabIndex={0}>
         <table className="table">
           <thead><tr><th className="num">Source row</th><th>Reason</th><th>Raw values</th></tr></thead>
           <tbody>

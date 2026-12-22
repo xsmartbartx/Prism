@@ -202,7 +202,7 @@ export function Members() {
         <div className="grow"><h1>Members</h1><p>People in <strong>{me?.workspace.name}</strong> and what they can do.</p></div>
         <button className="btn btn-primary" onClick={() => setInviting(true)}><UserPlus size={16} /> Invite</button>
       </div>
-      <div className="table-wrap" style={{ marginBottom: 20 }}>
+      <div className="table-wrap" tabIndex={0} style={{ marginBottom: 20 }}>
         <table className="table">
           <thead><tr><th>Member</th><th>Role</th><th>Last sign-in</th><th /></tr></thead>
           <tbody>
@@ -210,7 +210,7 @@ export function Members() {
               <tr key={m.id}>
                 <td><strong>{m.name}</strong><div className="muted small">{m.email}</div></td>
                 <td>
-                  <select className="input input-sm" style={{ width: 130 }} value={m.role} disabled={m.id === me?.user.id}
+                  <select className="input input-sm" style={{ width: 130 }} aria-label={`Role of ${m.email}`} value={m.role} disabled={m.id === me?.user.id}
                     onChange={async (e) => { try { await patch(`/api/v1/workspace/members/${m.id}`, { role: e.target.value }); toast("Role updated"); void members.reload(); } catch (err) { toast((err as Error).message, "error"); } }}>
                     {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
                   </select>
@@ -232,7 +232,7 @@ export function Members() {
       {invites.data && invites.data.length > 0 && (
         <>
           <h2 style={{ marginBottom: 10 }}>Pending invitations</h2>
-          <div className="table-wrap">
+          <div className="table-wrap" tabIndex={0}>
             <table className="table">
               <thead><tr><th>Email</th><th>Role</th><th>Expires</th><th /></tr></thead>
               <tbody>
@@ -322,7 +322,7 @@ export function ApiKeys() {
       </div>
       {keys.error && <ErrorBox error={keys.error} />}
       {keys.data && (
-        <div className="table-wrap">
+        <div className="table-wrap" tabIndex={0}>
           <table className="table">
             <thead><tr><th>Name</th><th>Key</th><th>Created</th><th>Last used</th><th /></tr></thead>
             <tbody>
@@ -479,7 +479,7 @@ export function Audit() {
       )}
       {error && <ErrorBox error={error} />}
       {!data ? <PageLoading /> : (
-        <div className="table-wrap">
+        <div className="table-wrap" tabIndex={0}>
           <table className="table table-clickable">
             <thead><tr><th>When</th><th>Who</th><th>Action</th><th>What</th></tr></thead>
             <tbody>
