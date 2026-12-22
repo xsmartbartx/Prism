@@ -2,12 +2,11 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { BarChart3, FileClock, LayoutDashboard, Plus } from "lucide-react";
 import { can, getText, post, type Chart, type Dashboard, type Dataset, type ImportRec } from "../api";
-import { effectiveTheme, useApp, useLoad } from "../app-state";
+import { useApp, useLoad } from "../app-state";
 import { ChartSvg, Empty, ErrorBox, Modal, PageLoading, fmtBytes, timeAgo } from "../components/ui";
 
 function Thumb({ id }: { id: string }) {
-  const { theme } = useApp();
-  const t = effectiveTheme(theme);
+  const { theme: t } = useApp();
   const [svg, setSvg] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -84,7 +83,7 @@ export function Dashboards() {
         <div className="grid-cards">
           {data.map((d) => (
             <Link key={d.id} to={`/dashboards/${d.id}`} className="card card-pad" style={{ color: "inherit", textDecoration: "none" }}>
-              <div className="row"><LayoutDashboard size={18} color="var(--accent)" /><strong className="truncate">{d.name}</strong></div>
+              <div className="row"><LayoutDashboard size={18} color="var(--link)" /><strong className="truncate">{d.name}</strong></div>
               <p className="muted small" style={{ marginTop: 6 }}>{d.layout.length} chart{d.layout.length === 1 ? "" : "s"} · updated {timeAgo(d.updated_at)}</p>
               {d.description && <p className="small truncate" style={{ marginTop: 4 }}>{d.description}</p>}
             </Link>

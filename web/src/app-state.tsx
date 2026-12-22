@@ -1,33 +1,33 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ApiError, get, setWorkspace, type Me } from "./api";
 
+type Theme = "light" | "dark";
+
 interface AppState {
   me: Me | null;
   loading: boolean;
   needsSetup: boolean;
   refresh: () => Promise<void>;
   switchWorkspace: (id: string) => Promise<void>;
-  theme: "system" | "light" | "dark";
-  setTheme: (t: "system" | "light" | "dark") => void;
+  /** The theme on screen. Charts are drawn by the server, so they are asked for in this theme. */
+  theme: Theme;
   toast: (msg: string, kind?: "info" | "error") => void;
 }
 
 const Ctx = createContext<AppState | null>(null);
 
-function readTheme(): "system" | "light" | "dark" {
-  try {
-    const t = window.localStorage.getItem("prism.theme");
-    return t === "light" || t === "dark" ? t : "system";
-  } catch {
-    return "system";
-  }
+/** What the NEXORA chrome put on <html> (see NexoraChrome.tsx), else the device's theme. */
+function shownTheme(): Theme {
+  const set = document.documentElement.dataset.nxTheme;
+  if (set === "light" || set === "dark") return set;
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
   const [needsSetup, setNeedsSetup] = useState(false);
-  const [theme, setThemeState] = useState(readTheme);
+  const [theme, setTheme] = useState(shownTheme);
   const [toasts, setToasts] = useState<{ id: number; msg: string; kind: string }[]>([]);
 
   const refresh = useCallback(async () => {
@@ -52,19 +52,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (theme === "system") root.removeAttribute("data-theme");
-    else root.setAttribute("data-theme", theme);
-  }, [theme]);
-
-  const setTheme = (t: "system" | "light" | "dark") => {
-    setThemeState(t);
-    try {
-      window.localStorage.setItem("prism.theme", t);
-    } catch {
-      /* ignore */
-    }
-  };
+    const observer = new MutationObserver(() => setTheme(shownTheme()));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-nx-theme"] });
+    return () => observer.disconnect();
+  }, []);
 
   const switchWorkspace = async (id: string) => {
     setWorkspace(id);
@@ -78,7 +69,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ me, loading, needsSetup, refresh, switchWorkspace, theme, setTheme, toast }),
+    () => ({ me, loading, needsSetup, refresh, switchWorkspace, theme, toast }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [me, loading, needsSetup, refresh, theme, toast],
   );
@@ -128,10 +119,4 @@ export function useLoad<T>(path: string | null, deps: unknown[] = []) {
     void load();
   }, [load]);
   return { data, error, loading, loadedPath, reload: load, setData };
-}
-
-/** The theme actually shown ("system" resolved against the OS setting). */
-export function effectiveTheme(pref: string): "light" | "dark" {
-  if (pref === "light" || pref === "dark") return pref;
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }

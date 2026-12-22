@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.23.1 — 2026-12-22
+
+- The signed-in pages carry the NEXORA top bar and share the look of the NEXORA Console: a header with the workspace, you and **Sign out**, the menu down the left side (behind a button on narrow screens), and NEXORA colours in light and dark.
+- One theme switch, in the top bar, for all of NEXORA. Prism's own theme button is gone, and charts are redrawn when the theme changes.
+- Accessibility: labels on the chart builder's and members' selects, tables you can scroll from the keyboard, stronger contrast on column type badges, and no sideways scrolling on narrow phones.
+
 ## 1.23.0 — 2026-12-21
 
 - Continue with NEXORA: with `PRISM_NEXORA_SSO_SECRET` set, the sign-in page offers **Continue with NEXORA**. The NEXORA account app sends signed-in NEXORA users back with a two-minute, one-time link (HS256, audience `prism`). Prism signs in the active account with the same email and links it to that NEXORA account; from then on the link follows the NEXORA account, even if its email changes. Prism never creates accounts this way: someone without an account is told to ask a workspace admin for an invite. An account linked to one NEXORA user cannot be reached by another, refused links count toward the sign-in limiter, and links and refusals are audited (`auth.nexora_linked`, `auth.login_failed`). Passwords keep working as the way in if NEXORA is unavailable. Adds migration `0009`.
