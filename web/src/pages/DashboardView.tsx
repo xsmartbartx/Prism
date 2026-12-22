@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState, type KeyboardEvent as ReactKeybo
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AlertTriangle, ArrowDown, ArrowUp, Check, ChevronRight, Copy, ImageDown, FileSpreadsheet, Mail, Pencil, Plus, Printer, Share2, Trash2, Type, X } from "lucide-react";
 import { can, del, download, get, getText, put, type Chart, type Dashboard, type DashboardFilter, type Tile, type TileDrill, type TileRender } from "../api";
-import { effectiveTheme, useApp, useLoad } from "../app-state";
+import { useApp, useLoad } from "../app-state";
 import { CrossFilterChip, FilterBar, FilterEditor, crossValueLabel, drilledParams, filterQuery, pickedParams, readCross, withoutCross } from "../components/DashboardFilters";
 import { Note } from "../components/Note";
 import ReportsDialog from "../components/ReportsDialog";
@@ -157,7 +157,7 @@ export default function DashboardView() {
   const { id = "" } = useParams();
   const [params, setParams] = useSearchParams();
   const nav = useNavigate();
-  const { me, toast, theme } = useApp();
+  const { me, toast, theme: t } = useApp();
   const { data, error, reload, setData } = useLoad<Dashboard>(`/api/v1/dashboards/${id}`);
   const [edit, setEdit] = useState(params.get("edit") === "1");
   const [layout, setLayout] = useState<Tile[]>([]);
@@ -170,7 +170,6 @@ export default function DashboardView() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [charts, setCharts] = useState<Record<string, Chart>>({});
   const editable = can.explore(me?.role);
-  const t = effectiveTheme(theme);
   const fq = filterQuery(params);
   const cross = edit ? null : readCross(params);
   // The tile that was clicked keeps all its marks (highlighting the choice), so its own query

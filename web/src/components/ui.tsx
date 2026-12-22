@@ -229,7 +229,7 @@ export function timeAgo(s: string | null | undefined): string {
 export function DataTable({ columns, rows, types, max = 500 }: { columns: string[]; rows: Record<string, unknown>[]; types?: Record<string, string>; max?: number }) {
   const numeric = (c: string) => types?.[c] === "integer" || types?.[c] === "float" || (!types && rows.some((r) => typeof r[c] === "number"));
   return (
-    <div className="table-wrap" style={{ maxHeight: 520 }}>
+    <div className="table-wrap" tabIndex={0} style={{ maxHeight: 520 }}>
       <table className="table">
         <thead>
           <tr>
