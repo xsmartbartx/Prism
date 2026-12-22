@@ -51,15 +51,24 @@ Prism refuses mail servers on loopback, link-local (cloud metadata) and multicas
 
 Stewards mark datasets **Certified** (requires a description) or **Deprecated**. Certified datasets are listed first so people find the trusted version.
 
-## License
+## Plan and billing
 
-**Settings → License & plan** shows the plan, usage against limits and the instance ID.
+Pro and Business are bought in the NEXORA Console; Prism itself takes no payments. **Settings → Plan & billing** shows the plan, usage against limits, the instance ID and the link to NEXORA.
 
-- The instance owner (first account) pastes a key and clicks **Install key**, or sets `PRISM_LICENSE_KEY` on the server (which then takes precedence).
-- Keys verify offline with a public key built into Prism. Nothing is sent anywhere.
-- When a key expires there is a 14-day grace period, then Community limits apply. **No data is deleted**: existing datasets and dashboards stay readable; creating beyond the limits is blocked, embeds and API keys stop working, and share pages show Prism branding again.
+To put the instance on a paid plan:
 
-Need more seats? Contact your vendor with your instance ID.
+1. In the [NEXORA Console](https://console.onenexora.com/billing), buy Prism Pro or Business for your organization.
+2. Under **API keys**, create a key with **Allow linking a Prism instance** ticked.
+3. In Prism, the instance owner (first account) pastes it under **Settings → Plan & billing** and clicks **Link instance**, or sets `PRISM_NEXORA_API_KEY` on the server (which then takes precedence).
+
+After that:
+
+- Prism reads the plan about once an hour. After buying or changing a plan, **Check plan now** reads it at once. The check runs with the scheduler, so keep `PRISM_SCHEDULER` on in one process.
+- Prism sends NEXORA the API key and nothing else, to `api.onenexora.com` over HTTPS. The server must be able to reach it. The pasted key is encrypted at rest. An instance that is not linked contacts nobody.
+- If NEXORA cannot be reached, the last plan stays on until 14 days after the paid period ends, or after the last successful check if that is later.
+- When the plan ends, Community limits apply. **No data is deleted**: existing datasets and dashboards stay readable; creating beyond the limits is blocked, embeds and API keys stop working, and share pages show Prism branding again.
+
+License keys are no longer sold. One that was already issued keeps working until it expires (plus 14 days), pasted under **I already have a license key** or set as `PRISM_LICENSE_KEY`. It verifies offline. While the instance is linked, the NEXORA plan applies instead.
 
 ## Links and scheduled refresh
 
@@ -80,6 +89,6 @@ Each failed refresh is in the audit log (`dataset.refresh_failed`, or `dataset.d
 
 ## Audit log
 
-**Audit log** (admins, auditors) shows every sign-in failure, import, publish, refresh, drift, chart/dashboard change, share, export, role change and license change, with actor and IP. Click an event for full details, including the dataset version and content hashes behind a chart.
+**Audit log** (admins, auditors) shows every sign-in failure, import, publish, refresh, drift, chart/dashboard change, share, export, role change and plan change, with actor and IP. Click an event for full details, including the dataset version and content hashes behind a chart.
 
 Each event stores the hash of the previous one. The banner at the top re-verifies the whole chain: if any row was edited or deleted in the database, it reports where the chain breaks.

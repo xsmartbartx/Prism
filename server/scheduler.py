@@ -1,9 +1,10 @@
-"""Background thread that runs scheduled link refreshes, data alerts and emailed reports.
+"""Background thread for scheduled link refreshes, data alerts, emailed reports and the plan.
 
 Prism serves with one worker per process, so a thread is enough. Each round claims due work
 with a lease in the database (``links.run_due``, ``alerts.run_due``, ``reports.run_due``),
 so several processes sharing a database never refresh a link or send an email twice.
-Alerts run after refreshes, so new data is checked in the same round.
+Alerts run after refreshes, so new data is checked in the same round. An instance linked to
+NEXORA also reads its plan again about once an hour (``nexora_plan.run_due``).
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ import logging
 import threading
 from typing import Any
 
-from server.services import alerts, links, reports
+from server.services import alerts, links, nexora_plan, reports
 
 log = logging.getLogger("prism.scheduler")
 
@@ -40,6 +41,7 @@ class Scheduler:
     def _run(self) -> None:
         while not self._stop.wait(self.interval_s):
             for name, run_due in (
+                ("plan", nexora_plan.run_due),
                 ("refresh", links.run_due),
                 ("alert", alerts.run_due),
                 ("report", reports.run_due),

@@ -60,7 +60,7 @@ export function SettingsHome() {
               <button className="btn" onClick={async () => { try { await patch("/api/v1/workspace", { name: wsName }); await refresh(); toast("Workspace renamed"); } catch (e) { toast((e as Error).message, "error"); } }}>Save</button>
               <button className="btn btn-ghost" onClick={() => setNewWs(true)}><Plus size={16} /> New workspace</button>
             </div>
-            <p className="muted small">Your role here: <strong>{me.role}</strong>. <Link to="/settings/members">Manage members</Link> · <Link to="/settings/license">License &amp; plan</Link></p>
+            <p className="muted small">Your role here: <strong>{me.role}</strong>. <Link to="/settings/members">Manage members</Link> · <Link to="/settings/license">Plan &amp; billing</Link></p>
           </div>
         )}
         {instance.data && (
@@ -351,14 +351,21 @@ export function License() {
   const { toast } = useApp();
   const { data, error, reload } = useLoad<LicenseInfo>("/api/v1/admin/license");
   const [key, setKey] = useState("");
+  const [apiKey, setApiKey] = useState("");
   const [busy, setBusy] = useState(false);
   if (error) return <ErrorBox error={error} />;
   if (!data) return <PageLoading />;
+  const nexora = data.nexora;
+  // Reload after a failure too: a failed check is noted on the server and shown here.
+  const run = async (action: () => Promise<unknown>, done: string) => {
+    setBusy(true);
+    try { await action(); toast(done); } catch (e) { toast((e as Error).message, "error"); } finally { setBusy(false); void reload(); }
+  };
   const statusCls = data.status === "active" ? "badge-success" : data.status === "grace" ? "badge-warning" : data.status === "invalid" || data.status === "expired" ? "badge-danger" : "";
   const meters: [string, string][] = [["users", "Users"], ["workspaces", "Workspaces"], ["datasets", "Datasets"], ["dashboards", "Dashboards"]];
   return (
     <>
-      <div className="page-head"><div className="grow"><h1>License &amp; plan</h1><p>Instance <span className="mono">{data.instance_id}</span></p></div></div>
+      <div className="page-head"><div className="grow"><h1>Plan &amp; billing</h1><p>Instance <span className="mono">{data.instance_id}</span></p></div></div>
       {data.warnings.map((w) => <div key={w} className="alert alert-warning" style={{ marginBottom: 12 }}><ShieldAlert size={16} /><div>{w}</div></div>)}
       {data.error && <div className="alert alert-danger" style={{ marginBottom: 12 }}><div>{data.error}</div></div>}
       <div className="grid-2" style={{ marginBottom: 16 }}>
@@ -381,21 +388,57 @@ export function License() {
           <div className="row small">{["embed", "api", "white_label", "scheduled_refresh", "email_reports", "alerts"].map((f) => <span key={f} className={`badge ${data.plan.features.includes(f) ? "badge-success" : ""}`}>{data.plan.features.includes(f) ? <CheckCircle2 size={12} /> : null}{{ embed: "Embedding", api: "API keys", white_label: "No Prism branding", scheduled_refresh: "Scheduled refresh", email_reports: "Emailed reports", alerts: "Data alerts" }[f]}</span>)}</div>
         </div>
         <div className="card card-pad stack">
-          <h2>License key</h2>
-          {data.env_locked ? (
-            <p className="muted">The license is set by the <code>PRISM_LICENSE_KEY</code> environment variable on the server.</p>
-          ) : data.can_manage ? (
-            <>
-              <textarea className="input mono" rows={5} placeholder="PRISM1.…" value={key} onChange={(e) => setKey(e.target.value)} />
-              <div className="row">
-                <button className="btn btn-primary" disabled={busy || !key.trim()} onClick={async () => { setBusy(true); try { await put("/api/v1/admin/license", { key: key.trim() }); setKey(""); toast("License installed"); void reload(); } catch (e) { toast((e as Error).message, "error"); } finally { setBusy(false); } }}>Install key</button>
-                {data.source === "database" && <button className="btn btn-danger" onClick={async () => { await del("/api/v1/admin/license"); toast("License removed"); void reload(); }}>Remove</button>}
-              </div>
-            </>
-          ) : (
-            <p className="muted">Only the instance owner can change the license.</p>
+          <h2>Billing</h2>
+          <p className="muted">Plans are bought and managed in the NEXORA Console: cards, invoices, upgrades and cancellation. Link this instance to your NEXORA organization and it runs on the plan bought there.</p>
+          <div className="row"><a className="btn btn-primary" href={`${nexora.console_url}/billing`} target="_blank" rel="noreferrer">Open NEXORA billing</a></div>
+          {nexora.linked && (
+            <dl className="kbd-row">
+              <dt>Organization</dt><dd className="mono">{nexora.org_id ?? "not confirmed yet"}</dd>
+              <dt>Plan checked</dt><dd>{nexora.synced_at ? fmtDate(nexora.synced_at) : "not yet"}</dd>
+              {data.source === "nexora" && data.expires_at && <><dt>Paid until</dt><dd>{fmtDate(data.expires_at)}</dd></>}
+            </dl>
           )}
-          <p className="muted small">Keys verify offline — no data leaves this server. Need more seats or features? Contact sales with your instance ID.</p>
+          {nexora.error && <div className="alert alert-warning"><div>{nexora.error}</div></div>}
+          {!data.can_manage ? (
+            <p className="muted">Only the instance owner can change the link.</p>
+          ) : (
+            <>
+              {!nexora.linked && (
+                <div className="field">
+                  <label htmlFor="nexora-key">NEXORA API key</label>
+                  <input id="nexora-key" className="input mono" type="password" autoComplete="off" value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
+                  <span className="muted small">Create it in the Console under <a href={`${nexora.console_url}/api-keys`} target="_blank" rel="noreferrer">API keys</a>, with <strong>Allow linking a Prism instance</strong> ticked.</span>
+                </div>
+              )}
+              <div className="row">
+                {nexora.linked
+                  ? <button className="btn" disabled={busy} onClick={() => run(() => post("/api/v1/admin/nexora/sync"), "Plan checked")}>Check plan now</button>
+                  : <button className="btn" disabled={busy || !apiKey.trim()} onClick={() => run(async () => { await put("/api/v1/admin/nexora", { api_key: apiKey.trim() }); setApiKey(""); }, "Linked to NEXORA")}>Link instance</button>}
+                {nexora.linked && !nexora.env_locked && <button className="btn btn-danger" disabled={busy} onClick={() => run(() => del("/api/v1/admin/nexora"), "Unlinked")}>Unlink</button>}
+              </div>
+              {nexora.env_locked && <p className="muted small">The link is set by <code>PRISM_NEXORA_API_KEY</code> on the server.</p>}
+            </>
+          )}
+          <p className="muted small">Prism sends NEXORA only this key, about once an hour. An instance that is not linked contacts nobody.</p>
+          <details>
+            <summary>I already have a license key</summary>
+            <div className="stack" style={{ marginTop: 10 }}>
+              <p className="muted small">Keys issued before plans moved to NEXORA keep working until they expire. While the instance is linked, the NEXORA plan applies instead.</p>
+              {data.env_locked ? (
+                <p className="muted">The key is set by the <code>PRISM_LICENSE_KEY</code> environment variable on the server.</p>
+              ) : data.can_manage ? (
+                <>
+                  <textarea className="input mono" aria-label="License key" rows={4} placeholder="PRISM1.…" value={key} onChange={(e) => setKey(e.target.value)} />
+                  <div className="row">
+                    <button className="btn" disabled={busy || !key.trim()} onClick={() => run(async () => { await put("/api/v1/admin/license", { key: key.trim() }); setKey(""); }, "License installed")}>Install key</button>
+                    {data.source === "database" && <button className="btn btn-danger" disabled={busy} onClick={() => run(() => del("/api/v1/admin/license"), "License removed")}>Remove</button>}
+                  </div>
+                </>
+              ) : (
+                <p className="muted">Only the instance owner can change the license.</p>
+              )}
+            </div>
+          </details>
         </div>
       </div>
       <h2 style={{ marginBottom: 10 }}>Compare plans</h2>

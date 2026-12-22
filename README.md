@@ -10,7 +10,7 @@ Prism turns Excel, CSV, SQLite and Parquet files into typed, versioned datasets,
 - **Share safely.** Public links are read-only, expiring, revocable and counted; embeds are opt-in.
 - **Calculated fields without SQL.** Profit, margins, bands and date parts as spreadsheet-like formulas, checked as you type and usable in every chart and filter.
 - **Audit everything.** Every import, publish, share and export is recorded in a tamper-evident, hash-chained log.
-- **Runs anywhere.** One container, SQLite or PostgreSQL, automatic HTTPS, daily backups. No data leaves your server — license keys verify offline.
+- **Runs anywhere.** One container, SQLite or PostgreSQL, automatic HTTPS, daily backups. Your data never leaves your server.
 
 ## Quick start (local trial)
 
@@ -34,14 +34,14 @@ Caddy obtains a Let's Encrypt certificate for `PRISM_DOMAIN`; backups run daily 
 
 | | Community | Pro | Business |
 |---|---|---|---|
-| Users | 5 | 25 (or as licensed) | Unlimited |
+| Users | 5 | 25 | Unlimited |
 | Workspaces | 1 | 3 | Unlimited |
 | Datasets / dashboards | 10 / 5 | Unlimited | Unlimited |
 | Upload size | 25 MB | 500 MB | 2 GB |
 | Embedding, API keys, no Prism branding | — | ✓ | ✓ |
 | Priority support | — | — | ✓ |
 
-Community is free. Pro and Business are unlocked with an offline-verified license key (Settings → License or `PRISM_LICENSE_KEY`). See [docs/admin-guide.md](docs/admin-guide.md#license).
+Community is free. Pro and Business are bought in the [NEXORA Console](https://console.onenexora.com/billing); link the instance to your NEXORA organization under **Settings → Plan & billing**. See [docs/admin-guide.md](docs/admin-guide.md#plan-and-billing).
 
 ## Documentation
 
@@ -49,10 +49,10 @@ Community is free. Pro and Business are unlocked with an offline-verified licens
 |---|---|
 | [Install & operate](docs/install.md) | Deployment, HTTPS, PostgreSQL, backups, upgrades |
 | [User guide](docs/user-guide.md) | Importing, reviewing, charts, dashboards, sharing |
-| [Admin guide](docs/admin-guide.md) | Members, roles, license, audit log |
+| [Admin guide](docs/admin-guide.md) | Members, roles, plan, audit log |
 | [API](docs/api.md) | REST API with API keys (`/api/docs` on your instance) |
 | [Security](docs/security.md) | Security model and responsible disclosure |
-| [Selling Prism](docs/selling.md) | Vendor operations: pricing, issuing license keys, support |
+| [Selling Prism](docs/selling.md) | Vendor operations: pricing, plans, support |
 | [Architecture](docs/prism-architecture-and-vision.md) | Design and roadmap |
 
 ## Development

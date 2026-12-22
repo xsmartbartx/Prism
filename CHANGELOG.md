@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.24.0 — 2026-12-21
+
+- Plans are bought in NEXORA. The instance owner links Prism to a NEXORA organization under **Settings → Plan & billing** with an API key from the NEXORA Console (or `PRISM_NEXORA_API_KEY` on the server), and the instance runs on the plan bought there. Prism reads the plan when it is linked, about once an hour, and on **Check plan now**, sending only the key, over HTTPS to a checked public address without following redirects. The pasted key is encrypted at rest and never shown again. If NEXORA cannot be reached, the last plan stays on until 14 days after the paid period (or the last successful check, if later). Linking, unlinking and plan changes are audited (`license.link`, `license.unlink`, `license.plan`). An instance that is not linked is on Community and contacts nobody.
+- License keys are no longer sold. Keys already issued keep working until they expire; while an instance is linked, the NEXORA plan applies instead.
+
 ## 1.23.1 — 2026-12-22
 
 - The signed-in pages carry the NEXORA top bar and share the look of the NEXORA Console: a header with the workspace, you and **Sign out**, the menu down the left side (behind a button on narrow screens), and NEXORA colours in light and dark.
