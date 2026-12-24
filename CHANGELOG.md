@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Continue with NEXORA completes only in the browser that started it: a 10-minute cookie holds a random state that the link must repeat. The NEXORA account app must pass `state` through before this version is deployed. `PRISM_NEXORA_SIGN_IN_URL` sets where the sign-in starts.
+
 ## 1.24.0 — 2026-12-21
 
 - Plans are bought in NEXORA. The instance owner links Prism to a NEXORA organization under **Settings → Plan & billing** with an API key from the NEXORA Console (or `PRISM_NEXORA_API_KEY` on the server), and the instance runs on the plan bought there. Prism reads the plan when it is linked, about once an hour, and on **Check plan now**, sending only the key, over HTTPS to a checked public address without following redirects. The pasted key is encrypted at rest and never shown again. If NEXORA cannot be reached, the last plan stays on until 14 days after the paid period (or the last successful check, if later). Linking, unlinking and plan changes are audited (`license.link`, `license.unlink`, `license.plan`). An instance that is not linked is on Community and contacts nobody.

@@ -97,6 +97,7 @@ services:
       PRISM_CLIENT_IP_HEADER: CF-Connecting-IP
       # "Continue with NEXORA": equals PRISM_SSO_SECRET on the NEXORA account app. Empty = off.
       PRISM_NEXORA_SSO_SECRET: ${PRISM_NEXORA_SSO_SECRET:-}
+      PRISM_NEXORA_SIGN_IN_URL: ${PRISM_NEXORA_SIGN_IN_URL:-https://account.onenexora.com/sso/prism}
     volumes:
       - data:/var/lib/prism # dataset versions (Parquet), uploads, secret key: back it up
       - secrets:/secrets:ro

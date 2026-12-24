@@ -17,6 +17,7 @@ x-prism-env: &prism-env
   PRISM_BASE_URL: https://${PRISM_DOMAIN:?Set PRISM_DOMAIN in .env}
   PRISM_SECRET_KEY: ${PRISM_SECRET_KEY:-}
   PRISM_NEXORA_API_KEY: ${PRISM_NEXORA_API_KEY:-}
+  PRISM_NEXORA_SIGN_IN_URL: ${PRISM_NEXORA_SIGN_IN_URL:-https://account.onenexora.com/sso/prism}
   PRISM_LICENSE_KEY: ${PRISM_LICENSE_KEY:-}
   PRISM_DATABASE_URL: ${PRISM_DATABASE_URL:-}
   # Escaped by Prism and inserted into the URL, so the password may contain any character.

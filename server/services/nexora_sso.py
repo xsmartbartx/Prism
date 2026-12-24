@@ -5,6 +5,10 @@ two-minute, one-time HS256 token: their NEXORA user id, verified email and name,
 "prism". Prism accounts are made by workspace admins, so this never creates one: it signs in the
 active account with that email (linking it to the NEXORA account the first time) or says to ask
 an admin. Password sign-in stays as the break-glass way in.
+
+A sign-in completes only in the browser that started it: starting puts a random state in a
+short-lived cookie and sends it to the account app, which signs it into the token (claim "state")
+and returns it in the address. Both must match the cookie.
 """
 
 from __future__ import annotations
@@ -14,9 +18,11 @@ import hashlib
 import hmac
 import json
 import re
+import secrets
 import time
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session as DBSession
@@ -28,11 +34,34 @@ from server.services import audit
 
 AUDIENCE = "prism"
 MAX_LIFETIME = 600  # seconds; the account app issues two-minute links
+STATE_TTL = 600  # seconds to come back from the account app
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def enabled(secret: str | None) -> bool:
     return bool(secret) and len(secret or "") >= 32
+
+
+def state_cookie(secure: bool) -> str:
+    """The __Host- prefix (HTTPS only) makes the browser take the cookie from this host alone."""
+    return "__Host-prism_nexora_state" if secure else "prism_nexora_state"
+
+
+def new_state() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def start_url(sign_in_url: str, state: str) -> str:
+    """The account app's page for Prism with this state in its query."""
+    parts = urlsplit(sign_in_url)
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "state"]
+    return urlunsplit(parts._replace(query=urlencode([*query, ("state", state)]), fragment=""))
+
+
+def _same(value: object, state: str) -> bool:
+    if not isinstance(value, str) or not state:
+        return False
+    return hmac.compare_digest(value.encode(), state.encode())
 
 
 def _b64(part: str) -> bytes:
@@ -80,9 +109,16 @@ def _use_once(s: DBSession, claims: dict[str, Any]) -> None:
     s.flush()  # the primary key settles a race between two uses of one link
 
 
-def account_for(s: DBSession, token: str, secret: str | None) -> User:
-    """The active Prism account this link signs in, linked to the NEXORA account."""
+def account_for(
+    s: DBSession, token: str, secret: str | None, *, state: str, started: str
+) -> User:
+    """The active Prism account this link signs in, linked to the NEXORA account.
+
+    ``state`` came back in the address, ``started`` is what this browser's cookie holds.
+    """
     claims = verify(token, secret)
+    if not _same(state, started) or not _same(claims.get("state"), started):
+        raise Unauthorized("This NEXORA sign-in link is not valid", code="nexora_link_invalid")
     _use_once(s, claims)
     nexora_id, email = claims["sub"], claims["email"].strip().lower()
     user = s.scalars(select(User).where(User.nexora_user_id == nexora_id)).first()

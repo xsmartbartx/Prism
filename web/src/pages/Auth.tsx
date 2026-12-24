@@ -75,7 +75,6 @@ export function Setup() {
 
 /** Whether this instance can email reset links (mail is set up): null while asking, and
  *  an error (with a retry) when it could not be asked — which is not the same as "no". */
-const NEXORA_ACCOUNT = ((import.meta.env.VITE_NEXORA_ACCOUNT_URL as string | undefined) ?? "https://account.onenexora.com").replace(/\/+$/, "");
 
 // What /api/v1/auth/nexora sends back on failure: a code, so a crafted link cannot put its own words here.
 const NEXORA_ERRORS: Record<string, string> = {
@@ -117,7 +116,7 @@ export function Login() {
     <AuthCard title="Sign in" subtitle="Use the account your administrator created for you.">
       {reset.nexora && (
         <>
-          <a className="btn btn-block" href={`${NEXORA_ACCOUNT}/sso/prism`}>Continue with NEXORA</a>
+          <a className="btn btn-block" href="/api/v1/auth/nexora">Continue with NEXORA</a>
           <p className="muted small" style={{ textAlign: "center", margin: 0 }}>or with your Prism password</p>
         </>
       )}

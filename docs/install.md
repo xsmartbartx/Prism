@@ -33,6 +33,7 @@ Edit `.env`:
 | `PRISM_LINK_ALLOW_PRIVATE` | no | Let dataset links reach private network addresses (default `false`; see [Security](security.md#links)) |
 | `PRISM_CLIENT_IP_HEADER` | no | Client-IP header of a CDN that is the only way in (e.g. `CF-Connecting-IP`) |
 | `PRISM_NEXORA_SSO_SECRET` | no | Turns on **Continue with NEXORA**. Must equal `PRISM_SSO_SECRET` on the NEXORA account app (32+ characters). Empty = off |
+| `PRISM_NEXORA_SIGN_IN_URL` | no | Where **Continue with NEXORA** starts. Default `https://account.onenexora.com/sso/prism` |
 | `PRISM_IMAGE` | no | Image tag, e.g. `ghcr.io/xsmartbartx/prism:1.0.0` (pin in production) |
 
 ## 2. Start

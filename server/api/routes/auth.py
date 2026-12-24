@@ -149,19 +149,66 @@ def login(
 
 @router.get("/auth/nexora")
 def sign_in_with_nexora(
-    request: Request, token: str = "", svc: Services = Depends(services)
+    request: Request,
+    token: str = "",
+    state: str | None = None,
+    svc: Services = Depends(services),
 ) -> RedirectResponse:
     """The NEXORA account app sends signed-in NEXORA users here with a one-time link.
 
     A browser navigation, so every outcome is a redirect: into Prism, or back to the sign-in page
     with a code (the page has its own text for each, so a link cannot put words there).
+
+    Without ``state`` nothing has started in this browser yet: the token is not used, and the
+    browser goes to the account app with a new state.
     """
+    if state is None and nexora_sso.enabled(svc.settings.nexora_sso_secret):
+        return _start_nexora_sign_in(svc)
+    response = _finish_nexora_sign_in(request, svc, token, state or "")
+    secure = svc.settings.secure_cookies
+    response.delete_cookie(  # a state counts once, whatever the outcome
+        nexora_sso.state_cookie(secure), path="/", secure=secure, httponly=True, samesite="lax"
+    )
+    return response
+
+
+def _start_nexora_sign_in(svc: Services) -> RedirectResponse:
+    state = nexora_sso.new_state()
+    secure = svc.settings.secure_cookies
+    response = RedirectResponse(
+        nexora_sso.start_url(svc.settings.nexora_sign_in_url, state),
+        303,
+        headers={"Cache-Control": "no-store"},
+    )
+    response.set_cookie(
+        nexora_sso.state_cookie(secure),
+        state,
+        max_age=nexora_sso.STATE_TTL,
+        httponly=True,
+        secure=secure,
+        samesite="lax",
+        path="/",
+    )
+    return response
+
+
+def _finish_nexora_sign_in(
+    request: Request, svc: Services, token: str, state: str
+) -> RedirectResponse:
     base = svc.settings.base_url.rstrip("/")
     ip = client_ip(request)
     s = svc.db.session()
     try:
         svc.auth.limiter.check(f"ip:{ip}")
-        user = nexora_sso.account_for(s, token[:4096], svc.settings.nexora_sso_secret)
+        user = nexora_sso.account_for(
+            s,
+            token[:4096],
+            svc.settings.nexora_sso_secret,
+            state=state,
+            started=request.cookies.get(
+                nexora_sso.state_cookie(svc.settings.secure_cookies), ""
+            ),
+        )
         issued = svc.auth.start_session(
             s, user, ip=ip, user_agent=request.headers.get("user-agent")
         )
