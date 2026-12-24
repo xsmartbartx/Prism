@@ -58,6 +58,11 @@ class Settings(BaseSettings):
         ),
     )
 
+    nexora_sign_in_url: str = Field(
+        default="https://account.onenexora.com/sso/prism",
+        description="Where Continue with NEXORA starts: the NEXORA account app's page for Prism.",
+    )
+
     link_imports: bool = Field(
         default=True, description="Allow importing and refreshing datasets from https:// links."
     )
