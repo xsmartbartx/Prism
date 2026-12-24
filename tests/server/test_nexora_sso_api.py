@@ -21,6 +21,7 @@ from sqlalchemy import select
 from server.app import create_app
 from server.config import Settings
 from server.db.models import User
+from server.services import nexora_sso
 from tests.server.test_api import setup_admin
 from tests.server.test_api_manage import _invite
 
@@ -177,3 +178,11 @@ def test_a_deactivated_account_is_refused(client: TestClient) -> None:
     with _db(client).transaction() as s:
         s.scalars(select(User).where(User.email == "gone@acme.test")).one().is_active = False
     assert follow(client, email="gone@acme.test")[1].endswith("nexora_error=account_deactivated")
+
+
+@pytest.mark.parametrize(("configured", "expected"), [
+    ("https://a.example/sso/prism", "https://a.example/sso/prism?state=s1"),
+    ("https://a.example/sso/prism?tenant=acme&state=old#top", "https://a.example/sso/prism?tenant=acme&state=s1"),
+])
+def test_the_state_goes_into_the_query_of_the_configured_address(configured: str, expected: str) -> None:
+    assert nexora_sso.start_url(configured, "s1") == expected

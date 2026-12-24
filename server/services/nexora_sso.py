@@ -22,7 +22,7 @@ import secrets
 import time
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session as DBSession
@@ -52,7 +52,10 @@ def new_state() -> str:
 
 
 def start_url(sign_in_url: str, state: str) -> str:
-    return f"{sign_in_url}?{urlencode({'state': state})}"
+    """The account app's page for Prism with this state in its query."""
+    parts = urlsplit(sign_in_url)
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "state"]
+    return urlunsplit(parts._replace(query=urlencode([*query, ("state", state)]), fragment=""))
 
 
 def _same(value: object, state: str) -> bool:
