@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.24.1 — 2026-12-24
 
 - Continue with NEXORA completes only in the browser that started it: a 10-minute cookie holds a random state that the link must repeat. The NEXORA account app must pass `state` through before this version is deployed. `PRISM_NEXORA_SIGN_IN_URL` sets where the sign-in starts.
 
