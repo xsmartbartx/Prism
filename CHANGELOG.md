@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.2 — 2026-12-29
+
+- The NEXORA menu and footer list OmniFlow, and "Open Linegist" goes straight to the app.
+
 ## 1.24.1 — 2026-12-24
 
 - Continue with NEXORA completes only in the browser that started it: a 10-minute cookie holds a random state that the link must repeat. The NEXORA account app must pass `state` through before this version is deployed. `PRISM_NEXORA_SIGN_IN_URL` sets where the sign-in starts.
